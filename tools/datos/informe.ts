@@ -12,7 +12,7 @@ export function buildReport(status: DataStatus, rosterNotes: string[]): string {
   const lines: string[] = [];
   const add = (...text: string[]): void => void lines.push(...text);
 
-  add('# Informe de datos — Waterpolo Iruña Stars 26-27', '');
+  add('# Informe de datos — Waterpolo Iruña Stars II', '');
   add(
     status.hoja
       ? `Hoja leída: \`${status.hoja}\`.`

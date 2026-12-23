@@ -1,6 +1,7 @@
 /** Wires everything together: data, saved settings, renderer, fixed-step loop, input and UI. */
 import { h, render } from 'preact';
 import { registerSW } from 'virtual:pwa-register';
+import { IntroMusic } from '../audio/music';
 import { Sfx } from '../audio/sfx';
 import { FixedLoop } from '../core/loop';
 import { loadGameData } from '../data/load';
@@ -9,8 +10,7 @@ import { Controller } from '../input/controller';
 import { TouchControls } from '../input/touch';
 import { SaveStore } from '../persist/storage';
 import { Backdrop } from '../render/backdrop';
-import type { IntroView } from '../render/intro/intro';
-import { NUMBER_FONT } from '../render/caps';
+import { loadAtlas } from '../render/atlas';
 import { QualityManager } from '../render/quality';
 import { Stage } from '../render/stage';
 import type { LabSettings } from '../sim/duel/lab';
@@ -28,7 +28,6 @@ import {
   watchInstallPrompt,
 } from './platform';
 import { AttackSession } from './attack';
-import { createIntro, IntroAudio } from './intro';
 import { MatchSession } from './match';
 import { DEFAULT_LAB_SETTINGS, PlaySession, type PlayRequest } from './play';
 import type { Session } from './session';
@@ -52,33 +51,21 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   sfx.enabled = save.settings.sound;
   sfx.ambienceLevel = AMBIENCE[save.settings.ambience];
 
-  // Cap numbers are baked into textures: the font has to be ready before the first one.
+  // Numbers, boards and captions are baked into textures: the fonts have to be ready before.
   try {
-    await document.fonts.load(`32px ${NUMBER_FONT}`);
+    await Promise.all(['32px Anton', '600 32px "Barlow Condensed"', 'italic 800 32px "Barlow Condensed"'].map((font) => document.fonts.load(font)));
   } catch {
     // Without the Font Loading API the browser falls back to a system font for a moment.
   }
 
-  const stage = await Stage.create(gameHost, quality);
-  const backdrop = new Backdrop(stage.app.renderer);
-  stage.root.addChild(backdrop.view);
-  // The intro of the title screen (approved by Julián on 21-11-2026). Should it fail to build, the
-  // title keeps the old scene of caps in the water.
-  let intro: IntroView | null = null;
-  try {
-    intro = await createIntro(stage.app.renderer, data, save);
-  } catch (error) {
-    console.warn('[portada] sin intro:', error);
-  }
-  if (intro) {
-    stage.root.addChild(intro.view);
-    ui.set({ intro: true });
-  }
-  const introAudio = intro ? new IntroAudio(sfx, intro) : null;
-  const introOnScreen = (): boolean => intro !== null && session === null && ui.get().screen === 'title';
-  const stopIntroMusic = (fade: number): void => {
-    if (!introAudio?.on) return;
-    introAudio.stop(fade);
+  const [stage] = await Promise.all([Stage.create(gameHost, quality), loadAtlas()]);
+  const backdrop = new Backdrop(stage.app.renderer, data, stage.root);
+  /** The music of the title screen, only when 🔊 is tapped (browsers allow no sound before a tap). */
+  const music = new IntroMusic();
+  const stopMusic = (fade: number): void => {
+    if (!ui.get().introMusic) return;
+    music.stop(fade);
+    sfx.stopAmbience();
     ui.set({ introMusic: false });
   };
 
@@ -124,7 +111,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     stage.root.removeChild(session.view);
     session.view.destroy({ children: true });
     session = null;
-    backdrop.view.visible = true;
+    backdrop.visible = true;
     touch.setVisible(false);
   };
 
@@ -160,18 +147,16 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     }
     session.layout(stage.viewport.width, stage.viewport.height);
     stage.root.addChild(session.view);
-    backdrop.view.visible = false;
+    backdrop.visible = false;
     go('play');
   };
 
   stage.onResize((viewport) => {
     backdrop.layout(viewport.width, viewport.height);
-    intro?.layout(viewport.width, viewport.height);
     session?.layout(viewport.width, viewport.height);
     touch.apply(save.settings);
   });
 
-  let load = 1;
   let updateServiceWorker: ((reload?: boolean) => Promise<void>) | null = null;
   const toggleDebug = (): void => {
     if (DEBUG_AVAILABLE) ui.set({ debug: !ui.get().debug });
@@ -179,20 +164,24 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   const actions: AppActions = {
     start() {
       sfx.unlock();
-      stopIntroMusic(0.8);
+      stopMusic(0.8);
       void enterImmersive();
       void keepAwake(true);
       go('menu');
     },
     toggleIntroMusic() {
-      if (!introAudio) return;
-      if (introAudio.on) {
-        stopIntroMusic(0.5);
+      if (ui.get().introMusic) {
+        stopMusic(0.5);
         return;
       }
+      sfx.unlock();
+      const mix = sfx.mix;
+      if (!mix) return;
       ui.set({ introMusic: true });
-      void introAudio.start().then((ok) => {
-        if (!ok) ui.set({ introMusic: false });
+      sfx.startAmbience({ crowd: true });
+      void music.start(mix.context, mix.input, () => 0).then((started) => {
+        if (!started) stopMusic(0);
+        else if (!ui.get().introMusic) music.stop(0.2);
       });
     },
     applyUpdate() {
@@ -200,10 +189,6 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     },
     install() {
       void promptInstall();
-    },
-    setLoad(multiplier) {
-      load = multiplier;
-      backdrop.setLoad(multiplier);
     },
     toggleDebug,
     debugCall(kind) {
@@ -308,7 +293,6 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   if (DEBUG_AVAILABLE && debugRequestedByUrl()) ui.set({ debug: true });
   const SCREEN_PARAM = {
     titulo: 'title',
-    intro: 'title',
     menu: 'menu',
     datos: 'data',
     ajustes: 'settings',
@@ -332,59 +316,6 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   else if (requested === 'leccion') startSession({ kind: 'tutorial', lesson: (debugParam('leccion') ?? 'pase') as LessonId });
   else if (requested === 'penaltis') startSession({ kind: 'shootout', rivalId: debugParam('rival') ?? data.rivals[0]?.id ?? '' });
   else if (requested && requested in SCREEN_PARAM) go(SCREEN_PARAM[requested as keyof typeof SCREEN_PARAM]);
-  const requestedLoad = Number(debugParam('carga'));
-  if (requestedLoad > 1) actions.setLoad(requestedLoad);
-  const recording = intro !== null && debugParam('grabar') !== null;
-  if (intro && recording) {
-    // Recording the intro frame by frame (tools/navegador): full quality, the time only moves on
-    // request, and the CSS animations (the blinking button) follow the same clock.
-    quality.setChoice('alta');
-    intro.paused = true;
-    ui.set({ device: 'touch' });
-    const recorder = {
-      ready: intro.ready,
-      /** Plays the intro with its sound from the start for `seconds` and records what sounds. */
-      async recordAudio(seconds: number): Promise<{ data: string; lead: number }> {
-        sfx.unlock();
-        const mix = sfx.mix;
-        if (!mix || !introAudio) throw new Error('sin audio');
-        await mix.context.resume();
-        const tap = mix.context.createMediaStreamDestination();
-        introAudio.tap(tap);
-        const chunks: Blob[] = [];
-        const capture = new MediaRecorder(tap.stream, { mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 192000 });
-        capture.ondataavailable = (event) => chunks.push(event.data);
-        const begin = mix.context.currentTime;
-        capture.start();
-        await new Promise((resolve) => setTimeout(resolve, 400));
-        intro.seek(0);
-        await introAudio.start();
-        const lead = mix.context.currentTime - begin;
-        const timer = setInterval(() => introAudio.update(), 8);
-        await new Promise((resolve) => setTimeout(resolve, (seconds + 0.5) * 1000));
-        clearInterval(timer);
-        introAudio.stop(0.05);
-        const done = new Promise((resolve) => (capture.onstop = resolve));
-        capture.stop();
-        await done;
-        const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
-        let binary = '';
-        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-        return { data: btoa(binary), lead };
-      },
-      seek(seconds: number): void {
-        intro.seek(seconds);
-        intro.render(0, quality.profile);
-        stage.render();
-        for (const animation of document.getAnimations()) {
-          animation.pause();
-          animation.currentTime = seconds * 1000;
-        }
-      },
-    };
-    (window as unknown as { __intro: typeof recorder }).__intro = recorder;
-  }
-
   render(h(App, { context: { data, save, actions } }), uiHost);
 
   if (!__SINGLE_FILE__ && 'serviceWorker' in navigator && import.meta.env.PROD) {
@@ -397,16 +328,48 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   // --- Main loop: fixed 60 Hz simulation, interpolated render ---------------------------------
   const loop = new FixedLoop(() => {
     if (session) session.step();
-    else if (introOnScreen()) intro?.step();
     else backdrop.step();
   });
   let last = performance.now();
   let frames = 0;
   let fpsWindowStart = last;
 
+  // Development only: play on without waiting for the clock (this computer has no graphics card).
+  let frozen = false;
+  if (import.meta.env.DEV) {
+    const advance = (seconds: number): void => {
+      for (let i = 0; i < seconds * 60; i++) {
+        if (session) {
+          session.step();
+          session.render(1, 1 / 60, quality.profile);
+        } else {
+          backdrop.step();
+          backdrop.render(1, 1 / 60, quality.profile);
+        }
+      }
+    };
+    Object.assign(window, {
+      __prueba: {
+        congelar(): void {
+          frozen = true;
+          quality.setChoice('alta');
+        },
+        avanzar(seconds: number): void {
+          advance(seconds);
+          stage.render();
+        },
+        get sesion() {
+          return session;
+        },
+        get fondo() {
+          return backdrop;
+        },
+      },
+    });
+  }
+
   const frame = (now: number): void => {
-    if (recording) {
-      // Each recorded frame is drawn on request (seek): the loop stays out of the way.
+    if (frozen) {
       requestAnimationFrame(frame);
       return;
     }
@@ -415,14 +378,11 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     quality.sample(elapsed);
     // Slow motion stretches simulated time; the picture keeps its full frame rate.
     const alpha = loop.advance(elapsed * (session?.timeScale ?? 1));
-    const showIntro = introOnScreen();
-    if (intro) intro.view.visible = showIntro;
-    if (showIntro) introAudio?.update();
-    else stopIntroMusic(0.5);
-    if (!session) backdrop.view.visible = !showIntro;
     if (session) session.render(alpha, elapsed / 1000, quality.profile);
-    else if (showIntro) intro?.render(alpha, quality.profile);
-    else backdrop.render(alpha, quality.profile);
+    else {
+      if (ui.get().screen !== 'title') stopMusic(0.5);
+      backdrop.render(alpha, elapsed / 1000, quality.profile);
+    }
     stage.render();
 
     const playing = session !== null && ui.get().screen === 'play';
@@ -446,8 +406,6 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
             logical: `${Math.round(viewport.width)}×${Math.round(viewport.height)}`,
             canvas: `${stage.app.canvas.width}×${stage.app.canvas.height}`,
             ticks: loop.ticks,
-            swimmers: backdrop.swimmerCount,
-            load,
             sim: session?.debugLine() ?? '',
             seed: session ? String(session.seed) : '',
           },

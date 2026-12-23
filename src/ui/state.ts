@@ -27,8 +27,6 @@ export interface DebugInfo {
   logical: string;
   canvas: string;
   ticks: number;
-  swimmers: number;
-  load: number;
   /** State of the simulation in play (state machine, charge, last save estimate). */
   sim: string;
   seed: string;
@@ -44,9 +42,7 @@ export interface UiState {
   debugInfo: DebugInfo;
   /** The friendly being prepared: rival and referee (null = at random), before the convocatoria. */
   friendly: { rivalId: string; refereeId: string | null } | null;
-  /** The title screen plays the intro behind it (preview: `?pantalla=intro`). */
-  intro: boolean;
-  /** The intro is playing with its music (the 🔊 button). */
+  /** The title screen is playing its music (the 🔊 button). */
   introMusic: boolean;
 }
 
@@ -58,7 +54,6 @@ export const ui = createStore<UiState>({
   canInstall: false,
   device: 'keyboard',
   friendly: null,
-  intro: false,
   introMusic: false,
   debugInfo: {
     fps: 0,
@@ -69,8 +64,6 @@ export const ui = createStore<UiState>({
     logical: '',
     canvas: '',
     ticks: 0,
-    swimmers: 0,
-    load: 1,
     sim: '',
     seed: '',
   },

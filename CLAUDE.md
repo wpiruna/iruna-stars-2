@@ -1,96 +1,90 @@
-# Waterpolo Iruña Stars 26-27
+# Waterpolo Iruña Stars II
 
-Juego arcade de waterpolo en 2D para móvil (y PC), protagonizado por el Waterpolo Iruña 98 02.
-**`docs/GDD.md` es la fuente de verdad del diseño.** Léelo antes de tocar jugabilidad.
+Segunda parte del juego arcade de waterpolo del Waterpolo Iruña 98 02: la misma lógica que el I, vista desde la grada
+(como un juego de fútbol) y con más jugabilidad. 2D, para móvil y PC.
+**`docs/GDD.md` es la base del diseño** (la del I) y **`docs/GDD-II.md` lo que cambia en el II**: si chocan, manda el II.
+Léelos antes de tocar jugabilidad.
 
-Se trabaja por fases (GDD §21). Cada fase termina jugable, publicada y con su lista de pruebas en
-`docs/PRUEBAS/Fn.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
-Fase actual: **F5 (nuestros jugadores: estadísticas, energía, banquillo y cambios, tiempos muertos, convocatoria con
-fotos, gorro, porteros con Salida y rasgos)**, en curso. F0–F4 aprobadas (F4 el 20-11-2026).
+Se trabaja por fases (GDD-II §2). Cada fase termina jugable, publicada y con su lista de pruebas en
+`docs/PRUEBAS/En.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
+Fase actual: **E1 (el partido desde la grada)**, hecha el 23-12-2026 y pendiente de su prueba. E0 (las tres muestras)
+aprobada ese día: Julián eligió el aspecto **cómic** y lee bien los números.
 
-Publicado en <https://wpiruna.github.io/iruna-stars/> desde el repositorio público `wpiruna/iruna-stars`.
+Publicado en <https://wpiruna.github.io/iruna-stars-2/> desde el repositorio público `wpiruna/iruna-stars-2`.
 Cada push a `main` convierte los datos, pasa los tests, compila y publica (`.github/workflows/publicar.yml`).
+El I (`wpiruna/iruna-stars`, carpeta «WIS - Waterpolo Iruña Stars») se queda como está: **no se toca**.
 
 ## Comandos
 
+En el ordenador de Julián no hay `npm`: `node --run <guion>` hace lo mismo (Node 22). Con parámetros:
+`node --run sim -- partidos=60`.
+
 | Comando | Qué hace |
 |---|---|
-| `npm run dev` | Convierte los datos y arranca Vite (recarga al cambiar código o JSON). |
-| `npm run datos` | Hoja + `assets/` → JSON de `data/`, imágenes optimizadas, iconos e `INFORME_DATOS.md`. |
-| `npm run rivales -- --regenerar <id>` | Rehace la plantilla guardada de un rival (`--todos` para todas). |
-| `npm test` | Vitest. |
-| `npm run sim -- partidos=200` | Partidos IA contra IA sin pantalla: comprueba que terminan y da el equilibrio (goles, tiros, pérdidas, tiempo por fase, faltas, exclusiones, penaltis, tarjetas y cifras por árbitro; `arbitro=<id>` fija uno; `nuestro=1` juega nuestro equipo contra cada rival y da nuestros resultados). |
-| `npm run typecheck` | `tsc --noEmit`. |
-| `npm run build` | datos → tipos → web (`dist/`) → HTML único (`dist/waterpolo.html`) → control de peso. |
-| `npm run preview` | Sirve `dist/` en `http://localhost:4173/iruna-stars/`. |
+| `node --run dev` | Convierte los datos y arranca Vite (recarga al cambiar código o JSON). |
+| `node --run datos` | Hoja + `assets/` → JSON de `data/`, imágenes optimizadas, iconos e `INFORME_DATOS.md`. |
+| `node --run rivales -- --regenerar <id>` | Rehace la plantilla guardada de un rival (`--todos` para todas). |
+| `node --run test` | Vitest (minuto y medio). |
+| `node --run sim -- partidos=60` | Partidos IA contra IA sin pantalla: comprueba que terminan y da el equilibrio (goles, tiros, pérdidas, tiempo por fase, faltas, exclusiones, penaltis, tarjetas y cifras por árbitro; `arbitro=<id>` fija uno; `nuestro=1` juega nuestro equipo contra cada rival). |
+| `node --run typecheck` | `tsc --noEmit`. |
+| `node --run build` | datos → tipos → web (`dist/`) → HTML único (`dist/waterpolo.html`) → control de peso. |
+| `node --run preview` | Sirve `dist/` en `http://localhost:4173/iruna-stars-2/`. |
+| `node --run atletas` | Vuelve a dibujar a los jugadores (un minuto; ver `tools/atletas/LEEME.md`). Solo si cambian gestos o cuerpos. |
 
 Depuración: `F3` o `º`, `?debug=1` en la dirección, o cinco toques sobre la línea de versión del menú.
 `?pantalla=datos&pestana=equipo` abre una pantalla directamente (`laboratorio`, `penaltis&rival=<id>`,
 `ataque&rival=<id>&escenario=completo|entradas|boya|contra2x1|contra3x2|superioridad|inferioridad`,
-`partido&rival=<id>&arbitro=<id>&minutos=1`, `tanda`, `entrenamiento`, `amistoso`, `ajustes`…); `?carga=16` multiplica
-la escena de fondo de los menús. En un partido, la capa de depuración tiene la fila *Árbitro* (excluir rival o nuestro, penalti
-a favor o en contra) y la fila *Energía* (cansar a los nuestros o al rival) para probar sin esperar.
-
-Intro de la portada: `?grabar=1` la congela para grabarla (`window.__intro.seek(t)` dibuja el instante t y
-`__intro.recordAudio(s)` graba su sonido); `tools/navegador/grabar-intro.mjs` y `grabar-intro-audio.mjs` lo hacen
-solos y luego ffmpeg los junta. Mientras graba no tocar `src/` ni correr `npm run datos`: Vite recarga la página.
+`partido&rival=<id>&arbitro=<id>&minutos=1`, `leccion&leccion=<id>`, `tanda`, `entrenamiento`, `amistoso`, `ajustes`…).
+En un partido, la capa de depuración tiene la fila *Árbitro* (excluir rival o nuestro, penalti a favor o en contra) y la fila
+*Energía* (cansar a los nuestros o al rival) para probar sin esperar.
 
 Al parar servidores de prueba no usar `pkill -f` con un patrón que también aparezca en la misma orden: se mata a sí
 misma. Mejor `kill` con el número de proceso.
 
-Para probar en el navegador sin pantalla: el service worker cachea la versión anterior, así que hay que
-saltárselo (DevTools: `Network.setBypassServiceWorker`) o se estará mirando un build viejo. `tools/navegador/cdp.mjs`
-lo hace solo: `google-chrome --headless=new --no-sandbox --use-angle=swiftshader --enable-unsafe-swiftshader
---remote-debugging-port=9337 --user-data-dir=<carpeta temporal>` y luego
+**Probar en el navegador sin pantalla:** `tools/navegador/cdp.mjs` con `google-chrome --headless=new --no-sandbox
+--use-angle=swiftshader --enable-unsafe-swiftshader --remote-debugging-port=9337 --user-data-dir=<carpeta temporal>` y
 `node --experimental-websocket tools/navegador/cdp.mjs 9337 <url> <pasos.json>` (pasos: size, mobile, wait, down/up de
-teclas, shot, eval). Sin tarjeta gráfica va a ~9 fps: la simulación corre más lenta que en un móvil.
+teclas, shot, eval). Sin tarjeta gráfica va a 2–3 fps, así que en `node --run dev` existe `window.__prueba` (no llega a la
+versión publicada): `congelar()` para el reloj, `avanzar(segundos)` juega y pinta un solo fotograma al final, `sesion` y
+`fondo` dan lo que se está jugando. El service worker de la versión publicada cachea la anterior: saltárselo.
 
 Escribir en la hoja de Julián: `python3 -I tools/datos/escribir-hoja.py datos/plantilla.ods valores.json copia.ods`
 cambia solo las celdas pedidas (barras 1–10 y *Rasgo* de la pestaña Jugadores, por dorsal) y conserva estilos y
 desplegables; comprobar la copia con el lector del juego (`tools/datos/leer-hoja.ts`) antes de sustituir la hoja, y
-mirar que no exista `datos/.~lock.plantilla.ods#` (la tiene abierta).
+mirar que no exista `datos/.~lock.plantilla.ods#` (la tiene abierta). La hoja del II es una copia de la del I: desde
+el II, la buena es esta.
 
 ## Estructura
 
 ```
-docs/GDD.md            diseño (no se edita sin consultar)      docs/PRUEBAS/   pruebas manuales por fase
+docs/GDD.md  GDD-II.md  diseño (no se edita sin consultar)     docs/PRUEBAS/   pruebas manuales por fase (E1…; F0–F5 son del I)
 datos/plantilla.ods    la hoja de Julián (.ods o .xlsx)        assets/         sus imágenes originales
 data/reglas.json  formaciones.json  tuning.json  provisional/  textos/         archivos del proyecto
 data/generado/rivales/ plantillas de rivales, congeladas y versionadas
 data/*.json, data/generado/{club,estado,reglas.ajustes}.json, data/generado/img/   GENERADOS, fuera de git
 tools/datos/           conversor: leer-hoja → convertir → fusionar → informe (pipeline.ts los encadena)
-tools/rivales/  tools/imagenes/  tools/build/
+tools/atletas/         taller de los dibujos: rig.js (esqueleto e IK), gestos.js (poses), hornear.js/.mjs (láminas)
+tools/rivales/  tools/imagenes/  tools/build/  tools/navegador/
+fuentes-3d/  herramientas/  muestras/   cuerpo CC0, three.js y muestras de la E0: solo en este ordenador, fuera de git
 src/core/              bucle de paso fijo 60 Hz, RNG con semilla, bus de eventos, curvas
 src/data/              schema.ts (zod, claves en castellano) → model.ts (tipos en inglés) → load.ts
-src/sim/field.ts        geometría y coordenadas (x a lo largo, y hacia abajo en pantalla, z altura)
-src/sim/shooting/      modelo puro de tiro y parada + trayectoria del balón
-src/sim/duel/          duelo lanzador–portero, IA del penalti, tanda y laboratorio
-src/sim/attack/        ataque posicional: drill.ts (orquesta), passing.ts (selector [FIJO] y riesgo), control.ts
-                       (gramática de controles), drive.ts (entradas), formation.ts, keeper.ts, movement.ts
+src/sim/field.ts        geometría y coordenadas (x a lo largo, y hacia la grada, z altura)
+src/sim/view.ts         ViewLens: cómo se ve la piscina en pantalla (del pad a la piscina y al revés); flatLens sin cámara
+src/sim/shooting/ duel/ attack/ match/ rules/ referee/    la simulación, igual que en el I
 src/input/             mando virtual (teclado, mando, táctil) y reconocedor de gestos
-src/render/            agua (shader), piscina y porterías, cámara, jugadores, balón, efectos; playview.ts dibuja
-                       el juego en el agua (anillo, flecha de pase con color de riesgo, entradas, ¡LIBRE!)
-src/sim/match/         partido: match.ts (máquina de estados, posesión, saques, relojes, balón, faltas, exclusiones,
-                       penaltis con el duelo de la tanda, cambios, tiempos muertos), brain.ts (IA con balón), input.ts
-                       (gramática según el momento), roles.ts (repliegue, superioridad del contraataque), energy.ts
-                       (energía: gasto, recuperación y efectos)
-src/sim/rules/         reglamento puro: qué es cada contacto (nada, ordinaria, exclusión, penalti, violenta), área
-                       de gol, tiros libres, córner o saque de portería, relojes tras exclusión
-src/sim/referee/       árbitro: si pita lo clasificado (perfil, sesgo acotado, "día" por partido), tarjetas
+src/render/camera.ts    cámara de la grada con perspectiva real (28°, 28 m); implementa ViewLens; fit() encuadra un rectángulo
+src/render/director.ts  todos los planos (ataque, contra, piscina entera, portería, repetición)
+src/render/arena.ts     piscina, borde, vallas, grada y paredes en un solo shader (un rayo por píxel)
+src/render/anim.ts      qué gesto, dibujo y dirección toca a cada uno (puro, con tests); atlas.ts carga las láminas
+src/render/swimmer.ts   el muñeco (piel, barba, gorro, número, reflejo) y el balón; goals.ts porterías y redes (lines.ts)
+src/render/effects.ts   espuma, estelas, gotas y rótulos ¡PAM! ¡ZAS!; playview.ts lo junta y dibuja la información del agua
+src/render/duelsource.ts la tanda y el laboratorio como si fueran una jugada; backdrop.ts el partido de detrás de los menús
+src/render/atlas/       GENERADO por `atletas`, versionado: 2 láminas y sus medidas
 src/app/session.ts     interfaz común de lo que se juega; play.ts (tanda y laboratorio), attack.ts (entrenamiento),
-                       match.ts (partido y laboratorios de contraataque; dirige la cámara, banquillo y Emilio),
-                       replay.ts (repetición), squad.ts (convocatoria guardada → jugadores, gorro)
-                       convierten eventos de la simulación en imagen, sonido, vibración y HUD
-src/audio/sfx.ts       efectos sintetizados con WebAudio y el ambiente (agua y público que reacciona); app/ambience.ts
-                       calcula cuánto nadan para el agua; music.ts la música de la portada (portada.mp3, bucle de 20 s)
-src/app/lessons.ts     «Aprende a jugar»: las 7 lecciones, sus retos y qué cuenta (puro, con tests); tutorial.ts la
-                       lección en el agua (entrenamiento o laboratorio del partido + tarjeta del entrenador);
-                       ui/components/Coach.tsx los controles dibujados según el mando; ui/screens/Tutorial.tsx la lista
-src/render/intro/      intro de la portada: timeline.ts (tiempos, reparto de jugadores, sonidos), art.ts (cromo, logo,
-                       cortinilla), intro.ts (la escena, función pura del tiempo); src/app/intro.ts la monta con los
-                       datos y su sonido; data/portada.json goleadores por turnos y frases de Emilio
-src/persist/  src/ui/ (Preact; hud.ts es el estado del marcador; components/Bench.tsx banquillo y Emilio;
-              screens/SquadSetup.tsx convocatoria y gorro)  src/app/  src/debug/
+                       match.ts (partido y laboratorios de contraataque; banquillo y Emilio), replay.ts (repetición),
+                       squad.ts (convocatoria), tutorial.ts y lessons.ts (Aprende a jugar)
+src/audio/sfx.ts       efectos sintetizados y ambiente; app/ambience.ts cuánto nadan; music.ts la música de la portada
+src/persist/  src/ui/ (Preact)  src/debug/
 ```
 
 ## Convenciones
@@ -103,14 +97,14 @@ src/persist/  src/ui/ (Preact; hud.ts es el estado del marcador; components/Benc
 - Simulación a paso fijo de 60 Hz con render interpolado. Todo azar pasa por `src/core/rng.ts`.
 - Constantes de juego en `data/tuning.json`; reglamento en `data/reglas.json`. Nada de eso en el código.
 - Los datos nunca rompen el juego: valor erróneo → valor por defecto + aviso "Pestaña, fila N: …".
-- Rendimiento: un solo shader para el agua, texturas precocinadas, sin filtros sobre contenedores,
+- Rendimiento: un solo shader para todo el escenario, jugadores precocinados, sin filtros sobre contenedores,
   sin reservas de memoria por fotograma. El build falla si se supera el presupuesto de peso.
 - TypeScript estricto con `noUncheckedIndexedAccess`. Tests junto a cada pieza pura.
-- Partido en PixiJS; pantallas de menú en DOM con Preact y `rem` (1 rem = 16 px lógicos de 720).
+- Partido en PixiJS 8 (WebGL 2); pantallas de menú en DOM con Preact y `rem` (1 rem = 16 px lógicos de 720).
 
 ## Reglas [FIJO] (no se cambian sin consultar a Julián)
 
-1. Nombre: **Waterpolo Iruña Stars 26-27**; nombre corto **Iruña Stars**; equipo **Waterpolo Iruña 98 02**.
+1. Nombre: **Waterpolo Iruña Stars II**; nombre corto **Iruña Stars II**; equipo **Waterpolo Iruña 98 02**.
 2. Prioridades, por orden: divertido de controlar → fácil de entender → que se reconozca como waterpolo →
    profundidad → reglamento.
 3. La IA controla la estructura; el jugador toma las decisiones. No se conducen nadadores en ataque posicional.
@@ -126,12 +120,37 @@ src/persist/  src/ui/ (Preact; hud.ts es el estado del marcador; components/Benc
 12. El juego funciona completo sin datos reales: paquete provisional y sustitución progresiva.
 13. Nada de material de SNK ni de otros juegos. Todo original o con licencia libre.
 
-## Decisiones tomadas con Julián
+## Decisiones del II
 
-- Repositorio **público** `wpiruna/iruna-stars`, **solo motes**: la columna *Nombre* de la hoja nunca llega
+- Julián (23-12-2026): Copa y personalidad (F6 y F7 del I) solo en el II; aspecto **cómic**; muñecos con rasgos de cada
+  compañero (los marcará con botones en E2; las fotos, solo en cromos y rótulos); mejoras en amagos y tiros, defensa, duelo
+  del boya y rivales con tácticas; mismos controles.
+- **La lógica es la del I**: con la misma semilla, `sim` da las mismas cifras en los dos juegos (comprobado con 60 partidos).
+  En E1 la simulación solo cambió `tilt` por `lens` (`ViewLens`), que lleva el mando a la cámara. Si algo de E3 o E4 cambia
+  las cifras, que sea a propósito y dentro del equilibrio de abajo.
+- Selector de pase desde la grada: la piscina se ve achatada, así que el error de ángulo es **el peor de los dos**, en la
+  piscina y en la pantalla (`offAim` en `passing.ts`; igual al cambiar de defensor). Solo con el de pantalla, → desde el
+  lateral izquierdo iba al boya en vez de al extremo. `tests/unit/camara.test.ts` fija las jugadas de siempre.
+- Los jugadores se dibujan a 1,5 veces su tamaño (`BODY`), el balón y las porterías se levantan 1,3 (`LIFT`) y las láminas
+  están dibujadas para 28° (`PITCH`): cambiar uno obliga a mirar los otros.
+- Zurdos y medio juego de direcciones son el espejo del dibujo; por eso el foco del taller está casi centrado.
+- Hasta la E2 los nuestros son todos iguales (sin inventar rasgos de personas reales); los rivales, inventados, sacan piel,
+  barba y complexión de su mote (`looksOf`).
+- Quien tapa al jugador que manejas se vuelve transparente. La mira de tiro solo sale si tiras tú; la barra del rival se ve
+  en juego (sirve para bloquear a tiempo), pero no en los penaltis.
+- Penaltis: el cuerpo del lanzador gira hacia el palo en el que piensa (`tell`): es la pista para el portero.
+- Portada de la E1: un partido real de la máquina contra sí misma, detrás del logo y de los menús; con 🔊, la música del I. La
+  intro del I (cromos, gol, Emilio) está en el primer commit («Base: copia del I») para rehacerla en la E2.
+- Pesos: HTML único ≤ 8 MB, JavaScript comprimido ≤ 400 KB, láminas de jugadores ≤ 2 de 2048 px y ≤ 1,5 MB.
+
+## Decisiones heredadas del I
+
+Siguen vigentes salvo lo que diga el apartado anterior. «F1…F7» son las fases del I.
+
+- Repositorio **público**, **solo motes**: la columna *Nombre* de la hoja nunca llega
   a los JSON ni al build (hay un test que lo comprueba).
-- **Antes de cada `git push`**: `npm run typecheck` además de `npm test` (Vitest no comprueba los tipos de los tests y
-  el build sí: una vez falló la publicación por eso), y la columna *Nombre* de la hoja tiene que seguir vacía. Si `npm run datos`
+- **Antes de cada `git push`**: `node --run typecheck` además de `node --run test` (Vitest no comprueba los tipos de los tests y
+  el build sí: una vez falló la publicación por eso), y la columna *Nombre* de la hoja tiene que seguir vacía. Si `node --run datos`
   muestra el apartado "Privacidad", no se sube: el repositorio es público y su historial no se borra.
 - Los commits se firman con la dirección anónima de GitHub de la cuenta `wpiruna` (configurada solo en
   este repositorio), para que no quede ningún correo personal a la vista.
@@ -151,7 +170,7 @@ src/persist/  src/ui/ (Preact; hud.ts es el estado del marcador; components/Benc
 - F2 aprobada («está super chulo, me encanta»).
 - El entrenamiento de ataque (`AttackDrill`) y el partido (`Match`) comparten los módulos de `src/sim/attack/` pero
   cada uno tiene su orquestador; el balón y el tiro están duplicados entre ambos. Unificar cuando entre el árbitro.
-- Equilibrio del partido medido con `npm run sim`: ~8 goles por equipo, 28 tiros, 36 posesiones, 7–8 contras con
+- Equilibrio del partido medido con `node --run sim`: ~8 goles por equipo, 28 tiros, 36 posesiones, 7–8 contras con
   superioridad. Superioridad: «ventaja en número» mantiene la transición; solo se anuncia con un hombre libre a tiro.
 - Objeción nº 3 resuelta: a Julián le resulta cómodo pasar mientras nada en el contraataque (soltar el pad y un
   toque). Se queda así; nada de «TIRO lejos = pase largo».
@@ -162,28 +181,28 @@ src/persist/  src/ui/ (Preact; hud.ts es el estado del marcador; components/Benc
 - Barras de los 19 jugadores puntuadas por Julián en una página con botones
   (https://claude.ai/artifact/J6LxEjtBgqi5DNsZucuCin, colección `barras`, un documento `jugador-NN` con `valores`) y
   pasadas a la hoja el 21-11-2026 con `tools/datos/escribir-hoja.py`. Si las cambia ahí, repetir: leer con ArtifactData,
-  escribir en una copia, comprobar con el lector del juego, sustituir la hoja y `npm run datos`. A Ángel (2) se le puso
-  el rasgo Leñador. Con sus barras el equipo tiene media 7,2 (como un rival de nivel 7): `npm run sim -- nuestro=1` da
+  escribir en una copia, comprobar con el lector del juego, sustituir la hoja y `node --run datos`. A Ángel (2) se le puso
+  el rasgo Leñador. Con sus barras el equipo tiene media 7,2 (como un rival de nivel 7): `node --run sim -- nuestro=1` da
   los resultados contra cada rival (gana casi siempre a los de nivel 2–5, parejo con 6–8, pierde con Poseidón).
   Ese mismo día Julián vio que había puntuado al revés a Juli I (16) y Juli II (13): se intercambiaron en la página y
   en la hoja.
 - Plantilla (Julián): solo tenemos un portero, Larry. `fusionar.ts` inventa un portero provisional de reserva solo si
   la hoja no tiene ninguno (el GDD habla de 2 porteros orientativos); con uno real, ninguno más (adiós a MURALLA).
 - La pantalla *Datos del juego* la ven los compañeros: sin pestaña *Avisos* ni pendientes de imágenes (pedido por
-  Julián). Los avisos siguen en `data/INFORME_DATOS.md` y en la salida de `npm run datos`; se los cuento yo.
+  Julián). Los avisos siguen en `data/INFORME_DATOS.md` y en la salida de `node --run datos`; se los cuento yo.
 - Ritmo pedido por Julián tras probar la F4: transiciones rápidas y pocas pérdidas en ellas; **unas 2 de cada 3
   posesiones deben llegar al ataque en estático** (arco formado, ataque y defensa) con tiempo de posesión, y 1 de cada
   3 puede ser contra o robo. En la transición todos nadan más rápido, se roba menos y los defensores que vuelven
   reaccionan tarde a los pases (`tuning.json` → `partido.transicion`: velocidad, robo, reaccionPase). Hay un test que
-  lo vigila y `npm run sim` lo mide («Posesiones que llegan al ataque en estático»).
+  lo vigila y `node --run sim` lo mide («Posesiones que llegan al ataque en estático»).
 - Reglamento contrastado en F4 con World Aquatics feb. 2026 (RFEN). Donde difería del GDD manda el reglamento: «2 m» es
   el área de gol (7,16 × 2 m) por delante de la línea del balón; tiro tapado por un defensor que sale por el fondo =
   saque de portería; el excluido también vuelve si a su equipo le dan tiro libre, saque de portería o penalti.
 - El árbitro nunca inventa ni agrava: solo pita lo que clasifica `rules` (o algo más leve). El sesgo es ±12/8 % por
   punto con tope de 0,25. Hay tests de Monte Carlo (`tests/unit/arbitro.test.ts`): no romper esas bandas.
-- Equilibrio (`npm run sim`, 2 periodos de 6 min, con energía y cambios de la IA): ~3,8 goles por equipo, ~2,4
+- Equilibrio (`node --run sim`, 2 periodos de 6 min, con energía y cambios de la IA): ~3,8 goles por equipo, ~2,4
   exclusiones por equipo, ~0,35 penaltis, superioridad ~30–34 % de gol, ~2,4 contras con superioridad, ~78 % de posesiones
-  al estático con ~25 s de posesión, ~5,8 pérdidas, ~4–6 cambios desde el banquillo por equipo. `npm run sim` también da
+  al estático con ~25 s de posesión, ~5,8 pérdidas, ~4–6 cambios desde el banquillo por equipo. `node --run sim` también da
   la energía. Gana el de más nivel ~83 % de las veces.
 - Vuelta rápida (pedida por Julián): sin superioridad (contada en toda la piscina) ni nadie solo ante el portero, el
   ataque se asienta en cuanto el balón cruza el medio campo (`transicion.margenMedio`) o a `segundosSinVentaja` de
@@ -262,15 +281,6 @@ src/persist/  src/ui/ (Preact; hud.ts es el estado del marcador; components/Benc
   «Cambiar a los cansados» (`Match.suggestChanges`, por debajo de `cambios.sugerencia`, mismo puesto primero; la IA usa
   el mismo emparejamiento). Emilio avisa de la 2.ª falta personal de uno de los nuestros (texto fijo en `app/match.ts`:
   no hay tipo de frase en la hoja para eso) y su bocadillo dice «Pausa › Banquillo».
-- Portada (aprobada por Julián el 21-11-2026): en vez del agua con gorros, una intro en bucle de 20 s dibujada por el
-  juego (no es un vídeo: pesa ~40 KB de código): logo → sprint → «LOS STARS» con 6 cromos → pases, tiro y ¡GOOOL! con
-  el cromo del goleador → Emilio («¡Al agua!»). Cada vuelta saca a otros 6; los goleadores van por turnos según
-  `data/portada.json` (Julián: Julen, Tainta, Iker; por mote). Botón 🔊 arriba a la derecha (elegido por Julián):
-  música rock arcade hecha con su Gemini («Deep End Sprint», 120 BPM; bucle en `src/audio/portada.mp3`: 2 compases
-  de golpes + frase de 8 que acaba en redoble) y los sonidos del juego (silbato, red, ovación). `MUSIC_OFFSET` (0,62)
-  cuadra el primer golpe con el logo y deja los cromos y el gol en pulsos: si se tocan los tiempos, mantenerlo (hay
-  test). Sin 🔊 no suena nada: el navegador no deja antes de un toque. Si la intro no se puede montar, vuelve la
-  escena antigua.
 - «Aprende a jugar» (pedido por Julián el 23-11-2026: a los compañeros les costaba saber pasar, nadar o tirar a bote):
   botón amarillo arriba de Extras en el menú. Siete lecciones jugadas en el agua con la simulación de verdad (el
   entrenamiento de ataque o los laboratorios de contra y de inferioridad, contra el rival de nivel más bajo y con

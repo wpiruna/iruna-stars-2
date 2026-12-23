@@ -16,6 +16,7 @@ import { pickLineup } from '../../src/sim/attack/formation';
 import { pickKeeper } from '../../src/sim/duel/shootout';
 import { fieldFromRules } from '../../src/sim/field';
 import { Match } from '../../src/sim/match/match';
+import { flatLens } from '../../src/sim/view';
 import type { MatchPhase } from '../../src/sim/match/types';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -92,7 +93,7 @@ for (let i = 0; i < matches; i++) {
     match: tuning.partido,
     shot: tuning.tiro,
     keeperTuning: tuning.portero,
-    tilt: 0.82,
+    lens: flatLens(),
     rng: new Rng(`sim-${i}`),
     difficulty: 'normal',
     tapMs: 180,

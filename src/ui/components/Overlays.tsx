@@ -12,7 +12,7 @@ export function RotateOverlay() {
     <div class="rotate" role="alert">
       <div class="rotate__phone" />
       <p class="rotate__title">Gira el móvil</p>
-      <p class="rotate__text">Waterpolo Iruña Stars se juega en horizontal.</p>
+      <p class="rotate__text">Waterpolo Iruña Stars II se juega en horizontal.</p>
     </div>
   );
 }
@@ -40,7 +40,6 @@ export function UpdateToast() {
   return null;
 }
 
-const LOADS = [1, 4, 16, 40];
 const DEVICE_LABEL = { touch: 'táctil', keyboard: 'teclado', gamepad: 'mando' } as const;
 
 export function DebugPanel() {
@@ -76,10 +75,6 @@ export function DebugPanel() {
         <dd>{state.screen}</dd>
         <dt>pasos sim</dt>
         <dd>{info.ticks}</dd>
-        <dt>jugadores</dt>
-        <dd>
-          {info.swimmers} (carga ×{info.load})
-        </dd>
         <dt>entrada</dt>
         <dd>{DEVICE_LABEL[state.device]}</dd>
         {info.seed && (
@@ -120,14 +115,6 @@ export function DebugPanel() {
           <button onClick={() => actions.debugCall('tireRival')}>cansar al rival</button>
         </div>
       )}
-      <div class="debug__row">
-        <span>Carga</span>
-        {LOADS.map((load) => (
-          <button class={info.load === load ? 'on' : ''} onClick={() => actions.setLoad(load)}>
-            ×{load}
-          </button>
-        ))}
-      </div>
     </aside>
   );
 }

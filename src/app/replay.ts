@@ -12,7 +12,7 @@ const PER_SWIMMER = 8;
 /** Values kept per keeper and frame: u, stretch, hands, holding. */
 const PER_KEEPER = 4;
 /** Visual events replayed with the pictures (splashes, the net, the throw). */
-const VISUAL = new Set(['pass', 'release', 'bounce', 'dive', 'block', 'frame', 'net', 'splash', 'outcome']);
+const VISUAL = new Set(['pass', 'catch', 'release', 'bounce', 'dive', 'block', 'frame', 'net', 'splash', 'outcome']);
 const MAX_EVENTS = 96;
 
 const lerpAngle = (a: number, b: number, t: number): number => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;

@@ -1,5 +1,5 @@
 /*
- * Waterpolo Iruña Stars 26-27 — interface styles.
+ * Waterpolo Iruña Stars II — interface styles.
  * Everything is sized in rem and the root font size follows the screen height, so the UI is
  * laid out on the same logical 720-high canvas as the game (1rem = 16 logical px).
  */
@@ -203,11 +203,13 @@ code {
 }
 .logo__season {
   align-self: flex-end;
-  margin-top: -0.6rem;
-  padding: 0.15rem 1rem 0.25rem;
-  font-size: 2.6rem;
-  color: var(--ink);
-  background: var(--cyan);
+  margin-top: -1.5rem;
+  padding: 0.35rem 1.5rem 0.45rem;
+  font-size: 4.4rem;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  color: var(--white);
+  background: var(--red);
   border: 0.22rem solid var(--ink);
   border-radius: 0.5rem;
 }
@@ -224,9 +226,9 @@ code {
   font-size: 3.6rem;
 }
 .logo--compact .logo__season {
-  font-size: 1.05rem;
-  margin-top: -0.2rem;
-  padding: 0.05rem 0.5rem 0.1rem;
+  font-size: 1.7rem;
+  margin-top: -0.7rem;
+  padding: 0.12rem 0.6rem 0.16rem;
   border-width: 0.12rem;
   border-radius: 0.25rem;
 }
@@ -269,14 +271,6 @@ code {
   50% {
     opacity: 0.35;
   }
-}
-.title--intro {
-  justify-content: flex-end;
-  padding-bottom: calc(3.4rem + var(--safe-b));
-  background: none;
-}
-.title--intro .title__start {
-  margin: 0;
 }
 .title__music {
   position: absolute;

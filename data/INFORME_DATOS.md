@@ -1,4 +1,4 @@
-# Informe de datos — Waterpolo Iruña Stars 26-27
+# Informe de datos — Waterpolo Iruña Stars II
 
 Hoja leída: `datos/plantilla.ods`.
 

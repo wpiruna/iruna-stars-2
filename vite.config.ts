@@ -4,8 +4,8 @@ import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
-const GAME_NAME = 'Waterpolo Iruña Stars 26-27';
-const SHORT_NAME = 'Iruña Stars';
+const GAME_NAME = 'Waterpolo Iruña Stars II';
+const SHORT_NAME = 'Iruña Stars II';
 
 /** The single-file build has no service worker: `virtual:pwa-register` resolves to a no-op. */
 function pwaStub(): Plugin {
@@ -27,7 +27,7 @@ function pwaStub(): Plugin {
 export default defineConfig(({ mode, command }) => {
   const single = mode === 'single';
   // Dev server at the root; the published site lives under the repository name.
-  const base = single ? './' : command === 'serve' && mode !== 'production' ? '/' : (process.env.BASE_PATH ?? '/iruna-stars/');
+  const base = single ? './' : command === 'serve' && mode !== 'production' ? '/' : (process.env.BASE_PATH ?? '/iruna-stars-2/');
 
   return {
     base,
@@ -78,7 +78,9 @@ export default defineConfig(({ mode, command }) => {
       assetsInlineLimit: single ? 100_000_000 : 4096,
       chunkSizeWarningLimit: 1500,
     },
-    server: { host: true },
+    server: { host: true, watch: { ignored: ['**/fuentes-3d/**', '**/herramientas/**', '**/muestras/**', '**/tools/atletas/**'] } },
+    // Only the game: the drawing workshop has its own pages.
+    optimizeDeps: { entries: ['index.html'] },
     test: {
       environment: 'node',
       include: ['tests/**/*.test.ts'],

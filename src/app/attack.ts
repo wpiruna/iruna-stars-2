@@ -9,11 +9,10 @@ import type { GameData } from '../data/load';
 import type { Player, Team } from '../data/model';
 import type { Controller } from '../input/controller';
 import type { SaveStore } from '../persist/storage';
-import { BEHIND_GOAL } from '../render/pool';
 import { capsOf } from './squad';
 import { PlayView } from '../render/playview';
-import { TILT, type Camera } from '../render/camera';
-import type { Goal } from '../sim/field';
+import { frameAttack } from '../render/director';
+import { flatLens } from '../sim/view';
 import type { QualityProfile } from '../render/quality';
 import { AttackDrill } from '../sim/attack/drill';
 import { pickLineup } from '../sim/attack/formation';
@@ -107,7 +106,8 @@ export class AttackSession implements Session {
       tuning: data.tuning.ataque,
       shot: data.tuning.tiro,
       keeperTuning: data.tuning.portero,
-      tilt: TILT,
+      // The camera of the view, as soon as there is one (below).
+      lens: flatLens(),
       rng: rng.fork('drill'),
     });
     this.attackView = new PlayView(
@@ -124,9 +124,11 @@ export class AttackSession implements Session {
           this.slowSeconds = seconds;
         },
       },
-      (camera, snap) => frameAttack(camera, this.drill.goal, this.drill.ball.pos.y, snap, options.headroom),
-      capsOf(deps.save.settings.cap),
+      (camera, snap) => frameAttack(camera, field, this.drill.goal, this.drill.ball.pos, snap, options.headroom),
+      // Thursday training: nobody in the stands.
+      { capColors: capsOf(deps.save.settings.cap), crowd: false, club: data.club.name },
     );
+    this.drill.setup.lens = this.attackView.camera;
     this.view = this.attackView.view;
     // Thursday training: the water, but nobody in the stands.
     deps.sfx.startAmbience({ crowd: false });
@@ -274,21 +276,4 @@ export class AttackSession implements Session {
         break;
     }
   }
-}
-
-/**
- * The attacking half: the whole 3-3 in view and centred on screen. The top of the frame has
- * room for the scoreboard, so the players on the far side are never hidden behind it; `headroom`
- * metres more for something taller up there (the tutorial's coach card).
- */
-export function frameAttack(camera: Camera, goal: Goal, ballY: number, snap: boolean, headroom = 0): void {
-  const near = goal.x - goal.facing * 9.2;
-  const far = goal.x + goal.facing * BEHIND_GOAL;
-  const fit = camera.fit(Math.min(near, far), Math.max(near, far), 3.4 - headroom, 16.6, 110);
-  const halfWidth = camera.width / fit.ppm / 2;
-  // Centre on the attack; never show more than a strip of deck behind the goal.
-  const centre = goal.x - goal.facing * 3.6;
-  const limit = goal.x + goal.facing * (BEHIND_GOAL + 2.5) - goal.facing * halfWidth;
-  const x = goal.facing === 1 ? Math.min(centre, limit) : Math.max(centre, limit);
-  camera.frame({ x, y: 9.55 - headroom / 2 + (ballY - 10) * 0.12, ppm: fit.ppm }, snap);
 }

@@ -1,0 +1,80 @@
+/**
+ * The drawings of the players, baked from a 3D body on the developer's computer (tools/atletas)
+ * into two pages. Here they become textures; in the game they are flat sprites, as light as any.
+ */
+import { ImageSource, Rectangle, Texture } from 'pixi.js';
+import type { Drawing } from './anim';
+import data from './atlas/jugadores.json';
+
+const PAGES = import.meta.glob<string>('./atlas/jugadores-*.webp', { eager: true, query: '?url', import: 'default' });
+
+/** Pixels of the drawings per metre. */
+export const DRAWN_SCALE = data.scale;
+/** The part under the water is stored smaller. */
+export const UNDER_SCALE = data.under;
+
+export interface Layer {
+  texture: Texture;
+  /** Top-left corner of the drawing from the swimmer's point at water level, in drawing pixels. */
+  x: number;
+  y: number;
+}
+
+export interface Picture {
+  under: Layer | null;
+  body: Layer | null;
+  beard: Layer | null;
+  cap: Layer | null;
+  /** Where the number goes: centre, radius of the cap and how much of it is seen (0–1). */
+  number: { x: number; y: number; radius: number; seen: number };
+  /** Where the ball is in his hand, and whether it goes in front of the body. */
+  ball: { x: number; y: number; front: boolean } | null;
+}
+
+type Raw = [number[] | 0, number[] | 0, number[] | 0, number[] | 0, number[], number[] | 0];
+
+let pictures: Map<string, Picture> | null = null;
+let ballTurns: Layer[] = [];
+
+const load = (url: string): Promise<HTMLImageElement> =>
+  new Promise((ok, fail) => {
+    const image = new Image();
+    image.onload = () => ok(image);
+    image.onerror = () => fail(new Error('No se ha podido cargar una lámina de jugadores'));
+    image.src = url;
+  });
+
+/** Loads the pages (once). Nothing with players can be drawn before this. */
+export async function loadAtlas(): Promise<void> {
+  if (pictures) return;
+  const urls = Object.keys(PAGES).sort().map((key) => PAGES[key] as string);
+  const sources = (await Promise.all(urls.map(load))).map((resource) => new ImageSource({ resource, scaleMode: 'linear' }));
+  const layer = (raw: number[] | 0 | undefined): Layer | null => {
+    if (!raw) return null;
+    const [page = 0, x = 0, y = 0, w = 1, h = 1, ox = 0, oy = 0] = raw;
+    const source = sources[page];
+    return source ? { texture: new Texture({ source, frame: new Rectangle(x, y, w, h) }), x: ox, y: oy } : null;
+  };
+  const map = new Map<string, Picture>();
+  for (const [key, raw] of Object.entries(data.drawings as unknown as Record<string, Raw>)) {
+    const [under, body, beard, cap, n, ball] = raw;
+    map.set(key, {
+      under: layer(under),
+      body: layer(body),
+      beard: layer(beard),
+      cap: layer(cap),
+      number: { x: n[0] ?? 0, y: n[1] ?? 0, radius: n[2] ?? 1, seen: (n[3] ?? 0) / 100 },
+      ball: ball ? { x: ball[0] ?? 0, y: ball[1] ?? 0, front: ball[2] === 1 } : null,
+    });
+  }
+  ballTurns = (data.ball as number[][]).map((raw) => layer(raw)).filter((l): l is Layer => l !== null);
+  pictures = map;
+}
+
+export function picture(d: Drawing): Picture | null {
+  return pictures?.get(`${d.move}/${d.frame}/${d.dir}`) ?? null;
+}
+
+export function ballPicture(turn: number): Layer {
+  return ballTurns[((Math.floor(turn) % ballTurns.length) + ballTurns.length) % ballTurns.length] as Layer;
+}

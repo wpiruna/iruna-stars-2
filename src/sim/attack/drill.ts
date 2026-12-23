@@ -12,6 +12,7 @@ import type { FormationsData } from '../../data/schema';
 import { aimFromPad, type Aim, type DuelConfig } from '../duel/duel';
 import { shooterProfile } from '../duel/shootout';
 import type { Field, Goal, Vec2 } from '../field';
+import type { ViewLens } from '../view';
 import { planShot, resolveShot, type KeeperTuning, type ShotPlan } from '../shooting/model';
 import { ballAt, goalVelocity, keepInNet, POOL_WALL } from '../shooting/trajectory';
 import { AttackInput, type PadState } from './control';
@@ -43,8 +44,8 @@ export interface AttackSetup {
   tuning: AttackTuning;
   shot: DuelConfig['shot'];
   keeperTuning: KeeperTuning;
-  /** Vertical squash of the camera, to turn screen pad directions into pool directions. */
-  tilt: number;
+  /** How the pool looks on screen: turns the pad into directions (it follows the camera). */
+  lens: ViewLens;
   rng: Rng;
 }
 
@@ -68,7 +69,7 @@ export interface AttackStats {
   turnovers: number;
 }
 
-type Buffered = { kind: 'pass'; aim: Vec2; at: number } | { kind: 'shot'; at: number; released: number | null };
+type Buffered = { kind: 'pass'; pad: Vec2; at: number } | { kind: 'shot'; at: number; released: number | null };
 
 function makeSwimmer(player: Player, team: TeamSide, keeper: boolean, t: AttackTuning): Swimmer {
   return {
@@ -331,8 +332,11 @@ export class AttackDrill {
   // Player intents
   // ------------------------------------------------------------------------------------------
 
-  private worldAim(x: number, y: number): Vec2 {
-    return norm({ x, y: y / this.setup.tilt });
+
+
+  /** The pool direction that looks like the pad on screen, from a point. */
+  private aimOf(from: Vec2, pad: Vec2): Vec2 {
+    return this.setup.lens.toWorld(from, pad.x, pad.y);
   }
 
   passWorld(holder: Swimmer): PassWorld {
@@ -353,6 +357,7 @@ export class AttackDrill {
       drives,
       boya: this.boya,
       post: this.post,
+      look: (from, to) => this.setup.lens.toScreen(from, to),
     };
   }
 
@@ -367,7 +372,7 @@ export class AttackDrill {
       switch (intent.type) {
         case 'aim':
           if (holder && !this.charging) {
-            this.preview = choosePass(this.passWorld(holder), this.worldAim(intent.x, intent.y), this.previewTarget, this.t.pase);
+            this.preview = choosePass(this.passWorld(holder), this.aimOf(this.ball.pos, intent), this.previewTarget, this.t.pase);
             this.previewTarget = this.preview.best?.receiver ?? null;
           } else {
             this.preview = null;
@@ -378,18 +383,18 @@ export class AttackDrill {
           this.previewTarget = null;
           break;
         case 'pass':
-          if (holder && !this.charging) this.passFrom(holder, this.worldAim(intent.x, intent.y), events);
-          else if (this.incomingPass()) this.buffer = { kind: 'pass', aim: this.worldAim(intent.x, intent.y), at: this.time };
+          if (holder && !this.charging) this.passFrom(holder, { x: intent.x, y: intent.y }, events);
+          else if (this.incomingPass()) this.buffer = { kind: 'pass', pad: { x: intent.x, y: intent.y }, at: this.time };
           this.preview = null;
           break;
         case 'select':
-          this.selection = holder ? this.selectFor(holder, this.worldAim(intent.x, intent.y)) : null;
+          this.selection = holder ? this.selectFor(holder, { x: intent.x, y: intent.y }) : null;
           break;
         case 'selectClear':
           this.selection = null;
           break;
         case 'order':
-          if (holder) this.order(holder, this.worldAim(intent.x, intent.y), events);
+          if (holder) this.order(holder, { x: intent.x, y: intent.y }, events);
           this.selection = null;
           break;
         case 'skill':
@@ -407,8 +412,8 @@ export class AttackDrill {
     }
   }
 
-  private passFrom(holder: Swimmer, aim: Vec2, events: AttackEvent[]): void {
-    const choice = choosePass(this.passWorld(holder), aim, this.previewTarget, this.t.pase);
+  private passFrom(holder: Swimmer, pad: Vec2, events: AttackEvent[]): void {
+    const choice = choosePass(this.passWorld(holder), this.aimOf(this.ball.pos, pad), this.previewTarget, this.t.pase);
     this.previewTarget = null;
     if (!choice.best) {
       events.push({ type: 'noReceiver', at: { ...holder.pos } });
@@ -454,16 +459,16 @@ export class AttackDrill {
     events.push({ type: 'pass', passer: holder, receiver: c.receiver, passType: c.type, risk: c.risk, intercepted: interceptor !== null });
   }
 
-  private selectFor(holder: Swimmer, aim: Vec2): Selection | null {
-    const swimmer = chooseDriver(this.passWorld(holder), aim, this.t.pase);
+  private selectFor(holder: Swimmer, pad: Vec2): Selection | null {
+    const swimmer = chooseDriver(this.passWorld(holder), this.aimOf(this.ball.pos, pad), this.t.pase);
     if (!swimmer) return null;
     const destination = swimmer === this.boya ? null : driveDestination(swimmer, this.goal, this.attackers, this.t.entrada);
     return { swimmer, destination };
   }
 
   /** HABILIDAD + direction: the team-mate drives, or the centre fights for position. */
-  private order(holder: Swimmer, aim: Vec2, events: AttackEvent[]): void {
-    const target = chooseDriver(this.passWorld(holder), aim, this.t.pase);
+  private order(holder: Swimmer, pad: Vec2, events: AttackEvent[]): void {
+    const target = chooseDriver(this.passWorld(holder), this.aimOf(this.ball.pos, pad), this.t.pase);
     if (!target) {
       events.push({ type: 'noDrive', at: { ...holder.pos } });
       return;
@@ -955,7 +960,7 @@ export class AttackDrill {
     const windowS = this.t.control.bufferMs / 1000;
     if (!buffered || this.phase !== 'live') return;
     if (buffered.kind === 'pass' && this.time - buffered.at <= windowS) {
-      this.passFrom(receiver, buffered.aim, events);
+      this.passFrom(receiver, buffered.pad, events);
     } else if (buffered.kind === 'shot') {
       if (buffered.released === null) this.startCharge(receiver, events);
       else if (this.time - buffered.released <= windowS) {

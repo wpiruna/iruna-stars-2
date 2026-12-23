@@ -1,8 +1,7 @@
 /**
- * The music of the title-screen intro: an original rock track made with Gemini for the game,
+ * The music of the title screen: an original rock track made with Gemini for the game,
  * cut to a 20-second loop (src/audio/portada.mp3: two bars of stabs + an eight-bar phrase that
  * ends in a fill back into the stabs, 120 BPM). It only plays when the viewer taps 🔊.
- * The loop runs on the audio clock, sample-accurate; the intro follows that clock.
  */
 import musicUrl from './portada.mp3?url';
 

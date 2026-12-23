@@ -10,6 +10,7 @@ import type { PadState } from '../../src/sim/attack/control';
 import type { Slot, Swimmer, TeamSide } from '../../src/sim/attack/types';
 import { fieldFromRules } from '../../src/sim/field';
 import { Match } from '../../src/sim/match/match';
+import { flatLens } from '../../src/sim/view';
 import type { RefereeProfile } from '../../src/sim/referee/referee';
 
 export const rules = RulesSchema.parse(rulesJson);
@@ -19,6 +20,7 @@ export const NEUTRAL_REFEREE: RefereeProfile = { contactTolerance: 5, exclusionT
 export const formations = FormationsSchema.parse(formationsJson);
 export const T = tuning.ataque;
 export const TILT = 0.82;
+export const LENS = flatLens(TILT);
 export const NEUTRAL: PadState = { x: 0, y: 0, touching: false, shot: false, skill: false };
 
 const FIVE: Stats = { speed: 5, stamina: 5, power: 5, accuracy: 5, passing: 5, skill: 5, defense: 5, aggression: 5 };
@@ -113,7 +115,7 @@ export function makeDrill(options: DrillOptions = {}): AttackDrill {
     tuning: T,
     shot: tuning.tiro,
     keeperTuning: tuning.portero,
-    tilt: TILT,
+    lens: LENS,
     rng: new Rng(options.seed ?? 'drill'),
   });
 }
@@ -190,7 +192,7 @@ export function makeMatch(options: MatchOptions = {}): Match {
     match: tuning.partido,
     shot: tuning.tiro,
     keeperTuning: tuning.portero,
-    tilt: TILT,
+    lens: LENS,
     rng: new Rng(options.seed ?? 'partido'),
     difficulty: options.difficulty ?? 'normal',
     tapMs: 180,

@@ -36,6 +36,8 @@ export interface PassWorld {
   post: number;
   /** Extra seconds the defenders take to react (on the break they are swimming back to their goal). */
   reactionExtra?: number;
+  /** Direction on screen from one point to another: the pad is judged on what the player sees too. */
+  look?: (from: Vec2, to: Vec2) => Vec2;
 }
 
 export interface RiskShare {
@@ -272,7 +274,20 @@ export function evaluatePass(world: PassWorld, receiver: Swimmer, t: PassTuning)
 }
 
 /**
- * The team-mate the player means with a pad direction (`aim`, world space). Candidates inside a
+ * Degrees between the pad (already a pool direction) and a point. Seen from the stand the pool is
+ * flattened: going across, two team-mates far apart look almost in line, and along it the other
+ * way round. So it takes the worse of the two angles, in the pool and on screen: whoever is off in
+ * either of them is not the one the player means.
+ */
+function offAim(world: PassWorld, aim: Vec2, to: Vec2): number {
+  const from = world.from;
+  const inPool = angleBetween(aim, { x: to.x - from.x, y: to.y - from.y });
+  if (!world.look) return inPool;
+  return Math.max(inPool, angleBetween(world.look(from, { x: from.x + aim.x * 0.5, y: from.y + aim.y * 0.5 }), world.look(from, to)));
+}
+
+/**
+ * The team-mate the player means with a pad direction (`aim`, pool space). Candidates inside a
  * ±50° cone are scored by angle, risk, space, distance and role; only those within 20° of the
  * best-aligned one may win, so a clear direction is never overruled. Empty cone → ±90°; still
  * empty → null (no pass). The keeper only gets the ball when clearly aimed at.
@@ -280,7 +295,7 @@ export function evaluatePass(world: PassWorld, receiver: Swimmer, t: PassTuning)
 export function choosePass(world: PassWorld, aim: Vec2, previous: Swimmer | null, t: PassTuning): PassChoice {
   const field = world.teammates.filter((s) => !s.keeper);
   const keepers = world.teammates.filter((s) => s.keeper);
-  const angleTo = (s: Swimmer): number => angleBetween(aim, { x: s.pos.x - world.from.x, y: s.pos.y - world.from.y });
+  const angleTo = (s: Swimmer): number => offAim(world, aim, s.pos);
 
   let cone = t.cono;
   let inCone = field.filter((s) => angleTo(s) <= cone);
@@ -294,7 +309,7 @@ export function choosePass(world: PassWorld, aim: Vec2, previous: Swimmer | null
   const w = t.pesos;
   const candidates: PassCandidate[] = inCone.map((receiver) => {
     const base = evaluatePass(world, receiver, t);
-    const angleError = angleBetween(aim, { x: base.point.x - world.from.x, y: base.point.y - world.from.y });
+    const angleError = offAim(world, aim, base.point);
     const angleScore = 1 - Math.min(1, (angleError / cone) ** 2);
     const distanceScore = 1 - clamp((base.distance - 3) / 9, 0, 1);
     const score =
@@ -319,7 +334,7 @@ export function chooseDriver(world: PassWorld, aim: Vec2, t: PassTuning): Swimme
   let bestCost = Infinity;
   for (const mate of world.teammates) {
     if (mate.keeper) continue;
-    const error = angleBetween(aim, { x: mate.pos.x - world.from.x, y: mate.pos.y - world.from.y });
+    const error = offAim(world, aim, mate.pos);
     if (error > t.conoEntrada) continue;
     const cost = error + 2 * dist(world.from, mate.pos);
     if (cost < bestCost) {

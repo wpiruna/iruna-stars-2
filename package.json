@@ -1,23 +1,24 @@
 {
-  "name": "iruna-stars",
+  "name": "iruna-stars-2",
   "private": true,
-  "version": "0.1.0",
-  "description": "Waterpolo Iruña Stars 26-27",
+  "version": "2.0.0",
+  "description": "Waterpolo Iruña Stars II",
   "type": "module",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.3"
   },
   "scripts": {
     "datos": "tsx tools/datos/cli.ts",
     "rivales": "tsx tools/rivales/cli.ts",
-    "dev": "npm run datos && vite",
+    "dev": "node --run datos && vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "build:web": "vite build",
     "build:single": "vite build --mode single",
-    "build": "npm run datos && npm run typecheck && npm run build:web && npm run build:single && tsx tools/build/postbuild.ts",
+    "build": "node --run datos && node --run typecheck && node --run build:web && node --run build:single && tsx tools/build/postbuild.ts",
     "preview": "vite preview",
-    "sim": "tsx tools/sim/cli.ts"
+    "sim": "tsx tools/sim/cli.ts",
+    "atletas": "node --experimental-websocket tools/atletas/hornear.mjs"
   },
   "dependencies": {
     "@fontsource/anton": "^5.3.0",

@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 
-const KEY = 'wis:save';
+const KEY = 'wis2:save';
 export const SAVE_VERSION = 1;
 
 export const QUALITY_CHOICES = ['auto', 'alta', 'media', 'baja'] as const;
@@ -99,7 +99,7 @@ export function memoryStore(): KeyValueStore {
 function browserStore(): KeyValueStore {
   try {
     const store = globalThis.localStorage;
-    const probe = 'wis:probe';
+    const probe = 'wis2:probe';
     store.setItem(probe, '1');
     store.removeItem(probe);
     return store;

@@ -10,8 +10,11 @@ import { pickPhrase, type GameData } from '../data/load';
 import type { Player, Team } from '../data/model';
 import type { Controller } from '../input/controller';
 import type { SaveStore } from '../persist/storage';
+import type { Camera } from '../render/camera';
 import type { QualityProfile } from '../render/quality';
-import { ShotView, type DuelLook } from '../render/shotview';
+import { frameGoal } from '../render/director';
+import { DuelSource } from '../render/duelsource';
+import { PlayView } from '../render/playview';
 import type { Duel, DuelEvent } from '../sim/duel/duel';
 import { Lab, LAB_SPOTS, type LabSettings } from '../sim/duel/lab';
 import { pickKeeper, pickShooters, Shootout, type Kick, type ShootoutEvent, type Side } from '../sim/duel/shootout';
@@ -54,7 +57,8 @@ export class PlaySession {
   readonly seed: number;
 
   private readonly field: Field;
-  private readonly shotView: ShotView;
+  private readonly playView: PlayView;
+  private readonly source: DuelSource;
   private readonly rng: Rng;
   private shootout: Shootout | null = null;
   private lab: Lab | null = null;
@@ -78,17 +82,31 @@ export class PlaySession {
     this.seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
     this.rng = new Rng(this.seed);
     this.field = fieldFromRules(data.rules);
-    this.shotView = new ShotView(deps.renderer, this.field, data.tuning.tiro, this.rng.fork('view'), {
-      hitStop: (frames) => (this.freeze = Math.max(this.freeze, frames)),
-      slowMotion: (scale, seconds) => {
-        this.timeScale = scale;
-        this.slowSeconds = seconds;
-      },
-    });
-    this.view = this.shotView.view;
     // The shoot-out has its crowd; the shooting lab is an empty pool.
     deps.sfx.startAmbience({ crowd: request.kind === 'shootout' });
     const duelTuning = { shot: data.tuning.tiro, keeperTuning: data.tuning.portero, penaltyKeeper: data.tuning.penalti.portero };
+
+    const first = (team: Team): { shooter: Player; keeper: Player } => ({ shooter: pickShooters(team, 1)[0] ?? (team.players[0] as Player), keeper: pickKeeper(team) });
+    const facing = data.rivals.find((team) => team.id === (request.kind === 'shootout' ? request.rivalId : '')) ?? (data.rivals[0] as Team);
+    this.source = new DuelSource(this.field.goalRight, first(data.ourTeam), first(facing));
+    this.playView = new PlayView(
+      deps.renderer,
+      this.field,
+      this.source,
+      data.tuning.tiro,
+      data.tuning.ataque.pase,
+      this.rng.fork('view'),
+      {
+        hitStop: (frames) => (this.freeze = Math.max(this.freeze, frames)),
+        slowMotion: (scale, seconds) => {
+          this.timeScale = scale;
+          this.slowSeconds = seconds;
+        },
+      },
+      (camera, snap) => this.frameDuel(camera, snap),
+      { capColors: capsOf(deps.save.settings.cap), crowd: request.kind === 'shootout', club: data.club.name },
+    );
+    this.view = this.playView.view;
 
     if (request.kind === 'shootout') {
       const rival = data.rivals.find((team) => team.id === request.rivalId) ?? (data.rivals[0] as Team);
@@ -126,7 +144,7 @@ export class PlaySession {
   }
 
   layout(width: number, height: number): void {
-    this.shotView.layout(width, height);
+    this.playView.layout(width, height);
   }
 
   setPaused(paused: boolean): void {
@@ -166,8 +184,10 @@ export class PlaySession {
     if (duel && duel !== this.shownDuel) {
       const first = this.shownDuel === null;
       this.shownDuel = duel;
-      this.shotView.setDuel(duel, this.lookOf(), first);
+      this.show(duel);
+      if (first) this.playView.snapCamera();
     }
+    this.source.sync();
     for (const event of events) this.handle(event);
     if (duel) this.refreshHud(duel);
     // The crowd hushes for each kick and talks between them.
@@ -187,7 +207,7 @@ export class PlaySession {
     }
     // While frozen or paused the picture holds still on the current state.
     const still = this.freeze > 0 || hud.get().paused;
-    this.shotView.render(still ? 1 : alpha, still ? 0 : dt * this.timeScale, profile);
+    this.playView.render(still ? 1 : alpha, still ? 0 : dt * this.timeScale, profile);
   }
 
   /** One line for the debug layer: state of the simulation and the last save estimate. */
@@ -199,16 +219,42 @@ export class PlaySession {
     return `${this.shootout ? `${this.shootout.phase}/` : 'lab/'}${duel.phase} carga ${duel.charge.toFixed(2)}${plan}${save}`;
   }
 
-  private lookOf(): DuelLook {
+  /** A new kick: who is in the water, and with which cap. */
+  private show(duel: Duel): void {
     const kick = this.shootout?.kick;
-    if (kick) {
-      return {
-        shooter: { color: capsOf(this.deps.save.settings.cap)[kick.side], number: kick.shooter.number, leftHanded: kick.shooter.hand === 'left' },
-        keeper: { number: kick.keeper.number },
-        playerShoots: kick.humanRole === 'shooter',
-      };
-    }
-    return { shooter: { color: this.deps.save.settings.cap, number: 7, leftHanded: false }, keeper: { number: 1 }, playerShoots: true };
+    const fresh = kick
+      ? this.source.start(duel, kick.side, kick.shooter, kick.keeper, kick.humanRole ?? 'shooter')
+      : this.source.start(duel, 0, this.labPlayer('shooter'), this.labPlayer('keeper'), 'shooter');
+    for (const s of fresh) this.playView.dress(s);
+  }
+
+  /** The lab has nobody in particular: two plain players with the bars of the sliders. */
+  private labPlayer(role: 'shooter' | 'keeper'): Player {
+    const accuracy = this.lab?.settings.accuracy ?? 5;
+    const bars = { speed: 5, stamina: 5, power: this.lab?.settings.power ?? 5, accuracy, passing: 5, skill: 5, defense: 5, aggression: 5 };
+    return {
+      id: `laboratorio-${role}`,
+      number: role === 'shooter' ? 7 : 1,
+      nickname: role === 'shooter' ? 'Tirador' : 'Portero',
+      position: role === 'shooter' ? 'driver' : 'goalkeeper',
+      hand: 'right',
+      archetype: role === 'shooter' ? 'shooter' : 'goalkeeper',
+      stats: bars,
+      phrases: [],
+      photos: [],
+      origin: 'provisional',
+      star: false,
+      emptyBars: 0,
+    };
+  }
+
+  /** The shooter and the goal, close. */
+  private frameDuel(camera: Camera, snap: boolean): void {
+    const duel = this.shownDuel;
+    const goal = this.field.goalRight;
+    const position = duel?.config.position ?? { x: goal.x - this.field.fiveMetres, y: goal.y };
+    const metres = Math.abs(goal.x - position.x) + 2.6;
+    frameGoal(camera, this.field, goal, metres, Math.min(position.y, goal.y - 1.5) - 1.9, Math.max(position.y, goal.y + 1.5) + 1.9, snap);
   }
 
   private banner(text: string, tone: BannerTone, detail?: string): void {
@@ -236,7 +282,8 @@ export class PlaySession {
 
   private handle(event: ShootoutEvent | DuelEvent): void {
     const { sfx, save } = this.deps;
-    this.shotView.onEvent(event as DuelEvent);
+    const seen = this.source.translate(event as DuelEvent);
+    if (seen) this.playView.onEvent(seen);
     switch (event.type) {
       case 'kickStart':
         this.startKick(event.kick);

@@ -1,9 +1,9 @@
 /**
- * Draws a game in the water: pool, swimmers, ball and shadow, and the HUD that lives in the
- * water (GDD §16): ring under the player you control, pass preview with the receiver's number
- * in the risk colour, drive arrows, "¡LIBRE!", the shot bar and aim marker. Used by the attack
- * training and by the full match. It reads the simulation and never changes it; where the
- * camera looks is decided by whoever owns the view.
+ * Draws a game seen from the stand: pool hall, goals, swimmers, ball and water, and the HUD that
+ * lives in the water (GDD §16): green aura and name of the player you control, pass preview with
+ * the receiver's number in the risk colour, drive arrows, «¡LIBRE!», the shot bar and the aim
+ * marker. Used by everything that is played. It reads the simulation and never changes it; where
+ * the camera looks is decided by whoever owns the view (director.ts).
  */
 import { Container, Graphics, Sprite, Text, type Renderer } from 'pixi.js';
 import { clamp, lerp } from '../core/math';
@@ -15,28 +15,26 @@ import { riskColor, type PassChoice } from '../sim/attack/passing';
 import type { AttackEvent, AttackTuning, BallState, Swimmer, TeamSide } from '../sim/attack/types';
 import type { Field, Goal } from '../sim/field';
 import { optimalZone, type ShotTuning } from '../sim/shooting/model';
-import { actorTextures, BallView, Splashes, SwimmerView } from './actors';
-import { Camera, TILT } from './camera';
-import { auraRingTexture, glowTexture, NUMBER_FONT, rippleTexture } from './caps';
-import { BEHIND_GOAL, PoolView } from './pool';
+import { Animator, REACH_TIME, type AnimInput } from './anim';
+import { ArenaView } from './arena';
+import { Camera, LIFT, SIN, type Projected } from './camera';
+import { effectTextures, layFlat, WaterEffects } from './effects';
+import { GoalsView } from './goals';
 import type { QualityProfile } from './quality';
-import type { TimeEffects } from './shotview';
-import { Water } from './water';
+import { BallView, looksOf, NUMBER_FONT, SwimmerView } from './swimmer';
 
 const RISK_COLORS = { green: 0x62e08f, amber: 0xffb02e, red: 0xe23b46 } as const;
-const SELECT_COLOR = 0x7fd3ff;
+const SELECT_COLOR = 0x9ae2ff;
 /** The aura of the player you control (Julián: green, so it stands out against the water). */
-const AURA_COLOR = 0x3ee07a;
-/** Players are drawn a little smaller than in the penalty close-up so 13 fit and stay readable. */
-const ACTOR_SIZE = 0.85;
+const AURA_COLOR = 0x5cff4a;
+const INK = 0x04112a;
+/** Seconds the ball takes to leave the drawn hand for its real path. */
+const HAND_EASE = 0.09;
 
-interface Ripple {
-  sprite: Sprite;
-  x: number;
-  y: number;
-  age: number;
-  life: number;
-  size: number;
+/** Requests the view makes to whoever runs the clock: freeze frames and slow motion. */
+export interface TimeEffects {
+  hitStop(frames: number): void;
+  slowMotion(scale: number, seconds: number): void;
 }
 
 interface Label {
@@ -50,6 +48,18 @@ interface Label {
   sticky: boolean;
 }
 
+/** Everything the view keeps about one swimmer. */
+interface Actor {
+  view: SwimmerView;
+  anim: Animator;
+  ring: Sprite;
+  shade: Sprite;
+  nextWake: number;
+  alpha: number;
+  /** Offset so that the players do not move in step. */
+  phase: number;
+}
+
 const lerpAngle = (a: number, b: number, t: number): number => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 /** What the view needs to read from a simulation. */
@@ -61,12 +71,22 @@ export interface ViewSource {
   readonly preview: PassChoice | null;
   readonly selection: Selection | null;
   readonly charging: Charging | null;
-  /** The swimmer the player controls: ring in the water. */
+  /** The swimmer the player controls: aura in the water. */
   readonly controlled: Swimmer | null;
   /** A match spends energy: a small bar under the player you control (GDD §11.2). */
   readonly showsEnergy?: boolean;
+  /** Penalty: how much the shooter's body gives away (−1 the far post … +1 the near one). Null in open play. */
+  readonly tell?: number | null;
   /** The goal a team attacks. */
   goalOf(team: TeamSide): Goal;
+}
+
+export interface ViewOptions {
+  capColors: Record<TeamSide, 'white' | 'blue'>;
+  /** People in the stand (matches), or empty seats (training). */
+  crowd: boolean;
+  /** Name on the advertising boards. */
+  club: string;
 }
 
 /** Sets where the camera should look this frame. */
@@ -75,17 +95,17 @@ export type CameraDirector = (camera: Camera, snap: boolean) => void;
 export class PlayView {
   readonly view = new Container();
   readonly camera: Camera;
-  private readonly water = new Water();
-  private readonly pool: PoolView;
-  private readonly rippleLayer = new Container();
-  private readonly underLayer = new Container();
-  private readonly shadowLayer = new Container();
+  private readonly arena: ArenaView;
+  private readonly goals: GoalsView;
+  private readonly water: WaterEffects;
+  private readonly sunkLayer = new Container();
+  private readonly floorLayer = new Container();
+  private readonly marks = new Container();
   private readonly actorLayer = new Container();
   private readonly overlay = new Container();
-  private readonly swimmers = new Map<Swimmer, SwimmerView>();
-  private readonly ball: BallView;
-  private readonly splashes: Splashes;
-  private readonly holderRing: Sprite;
+  private readonly actors = new Map<Swimmer, Actor>();
+  private readonly ball = new BallView();
+  private readonly ballShade: Sprite;
   private readonly aura: Sprite;
   private readonly selectRing: Sprite;
   private readonly lines = new Graphics();
@@ -96,14 +116,25 @@ export class PlayView {
   private readonly badge = new Container();
   private readonly badgeDisc = new Graphics();
   private readonly badgeText: Text;
+  private readonly tag = new Container();
+  private readonly tagBack = new Graphics();
+  private readonly tagText: Text;
+  private tagged: Swimmer | null = null;
   private readonly labels: Label[] = [];
-  private readonly ripples: Ripple[] = [];
-  private readonly ripplePool: Sprite[] = [];
-  /** View-only animation: the throwing arm follows through after a release. */
-  private readonly throws = new Map<Swimmer, number>();
+  private readonly spot: Projected = { x: 0, y: 0, k: 1 };
+  private readonly ballAt = { x: 0, y: 0 };
+  /** How far the drawn ball is from its real path, just after (or before) being in a hand. */
+  private readonly handOffset = { x: 0, y: 0 };
+  private readonly input: AnimInput = {
+    facing: 0, vx: 0, vy: 0, rise: 0, armUp: 0, struggle: 0, leftHanded: false, holding: false, incoming: Infinity,
+    rivalNear: Infinity, rivalAngle: 0, defending: false, cheering: false, keeper: null,
+  };
+  private readonly keeperInput = { stretch: 0, way: 0, facing: 1 as 1 | -1 };
   private time = 0;
-  private spin = 0;
-  private particleAmount = 1;
+  private cheer = 0;
+  private cheerTeam: TeamSide | null = null;
+  private replaying = false;
+  private lastTeam: TeamSide = 0;
   private badgeNumber = -1;
   private badgeColor = -1;
 
@@ -116,85 +147,78 @@ export class PlayView {
     private readonly rng: Rng,
     private readonly effects: TimeEffects,
     private readonly director: CameraDirector,
-    capColors: Record<TeamSide, 'white' | 'blue'> = { 0: 'white', 1: 'blue' },
+    private readonly options: ViewOptions,
   ) {
-    this.camera = new Camera(rng, field.length / 2);
-    this.pool = new PoolView(field);
-    this.ball = new BallView(renderer);
-    this.splashes = new Splashes(renderer);
-    const textures = actorTextures(renderer);
-    this.holderRing = new Sprite(auraRingTexture(renderer));
-    this.holderRing.anchor.set(0.5);
-    this.holderRing.tint = AURA_COLOR;
-    this.aura = new Sprite(glowTexture(renderer));
-    this.aura.anchor.set(0.5);
+    const t = effectTextures();
+    const centred = (texture = t.aura): Sprite => {
+      const s = new Sprite(texture);
+      s.anchor.set(0.5);
+      return s;
+    };
+    this.camera = new Camera(rng);
+    this.arena = new ArenaView(field, options);
+    this.goals = new GoalsView(field);
+    this.water = new WaterEffects(() => this.rng.next());
+    this.ballShade = centred(t.shade);
+    this.ballShade.tint = 0x04204a;
+    this.aura = centred();
     this.aura.tint = AURA_COLOR;
-    this.selectRing = new Sprite(rippleTexture(renderer));
-    this.selectRing.anchor.set(0.5);
+    this.selectRing = centred();
     this.selectRing.tint = SELECT_COLOR;
-    this.aim = new Sprite(textures.aim);
-    this.aim.anchor.set(0.5);
-    this.bounceMark = new Sprite(rippleTexture(renderer));
-    this.bounceMark.anchor.set(0.5);
+    this.aim = centred(t.aim);
+    this.bounceMark = centred();
     this.bounceMark.tint = 0xffd23f;
     this.badgeText = new Text({ text: '', style: { fontFamily: NUMBER_FONT, fontSize: 30, fill: 0xffffff } });
     this.badgeText.anchor.set(0.5, 0.54);
     this.badge.addChild(this.badgeDisc, this.badgeText);
+    this.tagText = new Text({ text: '', style: { fontFamily: 'Barlow Condensed', fontWeight: '600', fontSize: 40, fill: 0xffffff } });
+    this.tagText.anchor.set(0.5);
+    this.tag.addChild(this.tagBack, this.tagText);
     this.actorLayer.sortableChildren = true;
 
     for (const s of drill.all) {
-      const view = new SwimmerView(renderer);
-      view.setCap(s.keeper ? 'red' : capColors[s.team], s.player.number);
-      this.swimmers.set(s, view);
-      this.actorLayer.addChild(view.view);
+      const phase = (this.actors.size * 0.37) % 1;
+      const actor: Actor = { view: new SwimmerView(renderer), anim: new Animator(phase), ring: centred(t.ring), shade: centred(t.shade), nextWake: phase * 0.2, alpha: 1, phase };
+      actor.shade.tint = 0x04204a;
+      actor.shade.alpha = 0.34;
+      this.actors.set(s, actor);
+      this.dress(s);
+      this.sunkLayer.addChild(actor.view.sunk);
+      this.floorLayer.addChild(actor.shade, actor.ring);
+      this.actorLayer.addChild(actor.view.view);
     }
     this.actorLayer.addChild(...this.ball.trail, this.ball.ball);
-    this.shadowLayer.addChild(this.ball.shadow);
-    this.underLayer.addChild(this.aura, this.holderRing, this.selectRing);
-    this.overlay.addChild(this.lines, this.bounceMark, this.aim, this.badge, this.bar, this.energy);
+    this.marks.addChild(this.aura, this.selectRing);
+    this.overlay.addChild(this.lines, this.bounceMark, this.aim, this.badge, this.bar, this.tag, this.energy);
     this.view.addChild(
-      this.water.view,
-      this.pool.floor,
-      this.rippleLayer,
-      this.underLayer,
-      this.shadowLayer,
+      this.arena.view,
+      this.sunkLayer,
+      this.goals.back.view,
+      this.water.foam,
+      this.marks,
+      this.ballShade,
+      this.floorLayer,
       this.actorLayer,
-      this.pool.front,
-      this.splashes.view,
+      this.goals.front.view,
+      this.water.air,
       this.overlay,
     );
   }
 
+  /** Cap, number and features of a swimmer (again when a shoot-out changes who is in the water). */
+  dress(s: Swimmer): void {
+    this.actors.get(s)?.view.dress(s.keeper ? 'red' : this.options.capColors[s.team], s.player.number, looksOf(s.player, s.team === 0));
+    if (this.tagged === s) this.tagged = null;
+  }
+
   layout(width: number, height: number): void {
     this.camera.setViewport(width, height);
-    this.water.resize(width, height);
+    this.arena.resize(width, height);
     this.frame(true);
   }
 
   private frame(snap: boolean): void {
     this.director(this.camera, snap);
-  }
-
-  private project(x: number, y: number, z: number, out: { x: number; y: number }): void {
-    out.x = this.camera.projectX(x, z);
-    out.y = this.camera.projectY(y, z);
-  }
-
-  private ripple(x: number, y: number, size: number): void {
-    let sprite = this.ripplePool.pop();
-    if (!sprite) {
-      sprite = new Sprite(rippleTexture(this.renderer));
-      sprite.anchor.set(0.5);
-      sprite.blendMode = 'add';
-      this.rippleLayer.addChild(sprite);
-    }
-    sprite.visible = true;
-    this.ripples.push({ sprite, x, y, age: 0, life: 0.9 + size * 0.5, size });
-  }
-
-  private splash(x: number, y: number, strength: number): void {
-    this.splashes.burst(x, y, strength, this.particleAmount, () => this.rng.next());
-    this.ripple(x, y, strength);
   }
 
   /** A short arcade caption in the water. */
@@ -203,7 +227,7 @@ export class PlayView {
     if (!label) {
       const t = new Text({
         text,
-        style: { fontFamily: NUMBER_FONT, fontSize: 30, fill: color, stroke: { color: 0x04112a, width: 6, join: 'round' } },
+        style: { fontFamily: NUMBER_FONT, fontSize: 30, fill: color, stroke: { color: INK, width: 6, join: 'round' } },
       });
       t.anchor.set(0.5, 1);
       this.overlay.addChild(t);
@@ -225,7 +249,7 @@ export class PlayView {
   }
 
   /** A caption that follows a swimmer until it is removed (the seconds of an exclusion). */
-  tag(swimmer: Swimmer, text: string | null, color = 0xffd23f): void {
+  setTag(swimmer: Swimmer, text: string | null, color = 0xffd23f): void {
     if (text === null) {
       this.dropLabel(swimmer);
       return;
@@ -240,10 +264,24 @@ export class PlayView {
     this.labels.splice(index, 1);
   }
 
+  /** The stand gets up: 1 for a goal, less for the rest. */
+  excite(amount: number): void {
+    this.cheer = Math.max(this.cheer, amount);
+  }
+
+  /** A team celebrates in the water until it is told to stop (null). */
+  celebrate(team: TeamSide | null): void {
+    this.cheerTeam = team;
+  }
+
   /** Replay: only the play itself, without the rings, arrows, bars and captions of the live game. */
   setReplay(on: boolean): void {
-    this.underLayer.visible = !on;
+    this.replaying = on;
+    this.water.clear();
+    this.marks.visible = !on;
     this.overlay.visible = !on;
+    this.ball.clearTrail();
+    for (const actor of this.actors.values()) actor.anim.reset();
   }
 
   /** Snaps the camera to its framing (after a cut: restart, new period…). */
@@ -262,13 +300,14 @@ export class PlayView {
         this.ball.clearTrail();
         for (const l of this.labels) l.text.destroy();
         this.labels.length = 0;
+        this.celebrate(null);
         this.frame(true);
         break;
       case 'pass':
-        this.throws.set(event.passer, 0);
+        this.actors.get(event.passer)?.anim.release('pass');
         break;
       case 'catch':
-        if (event.passType === 'wet' || event.passType === 'lead') this.ripple(event.by.pos.x, event.by.pos.y, 0.4);
+        this.water.splash(event.by.pos.x, event.by.pos.y, event.passType === 'wet' || event.passType === 'lead' ? 0.3 : 0.1);
         break;
       case 'noReceiver':
         this.label('✖', 0xe23b46, null, event.at, 0.7);
@@ -277,7 +316,7 @@ export class PlayView {
         this.label('✖', SELECT_COLOR, null, event.at, 0.7);
         break;
       case 'driveStart':
-        this.ripple(event.driver.pos.x, event.driver.pos.y, 0.5);
+        this.water.puff(event.driver.pos.x, event.driver.pos.y, 0.45, 0.8);
         break;
       case 'driveFree':
         this.label('¡LIBRE!', 0xffd23f, event.driver, event.driver.pos, 3, true);
@@ -290,54 +329,70 @@ export class PlayView {
         break;
       case 'turn':
         this.label(event.won ? '¡GIRO!' : 'NO SE GIRA', event.won ? 0xffd23f : 0xff8b8b, null, event.boya.pos, 0.9);
+        this.water.splash(event.boya.pos.x, event.boya.pos.y, 0.5);
         break;
       case 'escape':
         this.label('¡ESCAPADA!', 0x7fd3ff, null, event.who.pos, 0.7);
-        this.splash(event.who.pos.x, event.who.pos.y, 0.4);
+        this.water.splash(event.who.pos.x, event.who.pos.y, 0.4);
         break;
       case 'steal':
         this.label('¡ROBO!', 0xff8b8b, null, event.by.pos, 1.2);
-        this.splash(event.from.pos.x, event.from.pos.y, 0.5);
+        this.water.splash(event.from.pos.x, event.from.pos.y, 0.5);
         break;
       case 'intercept':
         this.label('¡CORTADO!', 0xff8b8b, null, event.by.pos, 1.2);
         break;
       case 'block':
         this.label('¡TAPÓN!', 0xff8b8b, null, event.by.pos, 1);
-        this.splash(event.by.pos.x, event.by.pos.y, 0.6);
+        this.water.splash(event.by.pos.x, event.by.pos.y, 0.7, 0.7);
         this.camera.shake(5);
         break;
-      case 'release':
-        this.throws.set(event.who, 0);
-        if (event.plan.speed > 18) {
-          this.effects.hitStop(event.plan.speed > 22 ? 5 : 3);
+      case 'release': {
+        const { who, plan } = event;
+        this.actors.get(who)?.anim.release('shoot');
+        if (plan.speed > 18) {
+          this.effects.hitStop(plan.speed > 22 ? 5 : 3);
           this.camera.zoomPunch(0.03);
+          // Over his head, on the side away from the goal: the ball and the keeper stay in sight.
+          const back = this.drill.goalOf(who.team).facing;
+          this.water.shout('pam', who.pos.x - back * 1.7, who.pos.y, 2.5, 150, 0.6);
         }
-        this.splash(event.who.pos.x, event.who.pos.y, 0.35);
+        this.water.splash(who.pos.x, who.pos.y, 0.4);
         break;
+      }
       case 'bounce':
-        this.splash(event.at.x, event.at.y, clamp(event.speed / 26, 0.4, 1));
+        this.water.splash(event.at.x, event.at.y, clamp(event.speed / 26, 0.4, 1));
         break;
       case 'splash':
-        this.splash(event.at.x, event.at.y, event.strength);
+        this.water.splash(event.at.x, event.at.y, event.strength);
         break;
+      case 'dive': {
+        const goal = this.goalNear(this.drill.ball.pos.x);
+        const keeper = this.drill.keepers.find((k) => k.goal === goal) ?? this.drill.keepers[0];
+        if (keeper) this.water.splash(keeper.position.x, keeper.position.y, 0.55);
+        break;
+      }
       case 'frame':
         this.camera.shake(11);
+        this.excite(0.3);
         break;
       case 'net': {
         const goal = this.goalNear(event.at.x);
-        this.pool.hitNet(goal, event.at.y - goal.y, event.at.z, 0.8);
+        this.goals.hit(goal, event.at.y - goal.y, event.at.z, 0.8);
         break;
       }
       case 'outcome':
         if (event.outcome.type === 'goal') {
           this.effects.slowMotion(0.3, 0.45);
           this.camera.zoomPunch(0.05);
+          this.excite(1);
         } else if (event.outcome.type === 'save') {
           this.camera.shake(event.outcome.held ? 3 : 7);
-          const goal = this.goalNear(this.drill.ball.pos.x);
-          const keeper = this.drill.keepers.find((k) => k.goal === goal) ?? this.drill.keepers[0];
-          if (keeper) this.splashes.burst(keeper.position.x, keeper.position.y, 0.8, this.particleAmount, () => this.rng.next());
+          this.excite(0.35);
+          const at = this.drill.ball.pos;
+          const goal = this.goalNear(at.x);
+          this.water.splash(at.x, at.y, 0.75, 0.4);
+          this.water.shout('zas', goal.x - goal.facing * 1.2, at.y - 1.2, 2.2, 150, 0.7);
         }
         break;
       default:
@@ -348,189 +403,197 @@ export class PlayView {
   render(alpha: number, dt: number, profile: QualityProfile): void {
     const { camera, drill } = this;
     this.time += dt;
-    this.particleAmount = profile.particles;
+    this.water.amount = profile.particles;
+    this.cheer = Math.max(0, this.cheer - dt * 0.16);
     this.frame(false);
     camera.update(dt);
-    this.water.setView(-camera.offsetX / camera.scale, -camera.offsetY / (camera.scale * TILT), TILT);
-    this.water.update(this.time, profile.caustics, camera.scale);
-    this.pool.update(dt);
-    this.pool.sync(camera);
-    const scale = camera.actorScale * ACTOR_SIZE;
+    this.arena.update(camera, this.time, this.cheer, profile.caustics);
+    this.goals.render(camera, dt, this.time);
 
-    // --- Ball first: the hand that holds it follows it -------------------------------------
+    // --- Ball: its real path first, then the hand it is in or comes from -----------------------
     const ball = drill.ball;
     const bx = lerp(ball.prev.x, ball.pos.x, alpha);
     const by = lerp(ball.prev.y, ball.pos.y, alpha);
-    const bz = lerp(ball.prev.z, ball.pos.z, alpha);
-    const ballX = camera.projectX(bx, bz);
-    const ballY = camera.projectY(by, bz);
-    const shot = ball.flight?.kind === 'shot' ? ball.flight : null;
-    const speed = shot ? shot.plan.speed : ball.flight ? 8 : 0;
-    this.spin += speed * 0.02;
-    this.ball.place(ballX, ballY, camera.projectX(bx), camera.projectY(by), bz, scale, speed, this.spin);
-    this.ball.shadow.visible = ball.holder === null || bz > 0.4;
+    const bz = Math.max(0.05, lerp(ball.prev.z, ball.pos.z, alpha));
+    const path = camera.project(bx, by, bz * LIFT, this.spot);
+    const pathX = path.x;
+    const pathY = path.y;
+    const ballK = path.k;
+    if (ball.holder) this.lastTeam = ball.holder.team;
 
     // --- Swimmers ----------------------------------------------------------------------------
-    for (const [s, view] of this.swimmers) this.poseSwimmer(s, view, alpha, scale, ballX, ballY);
-    for (const [s, k] of this.throws) {
-      const next = k + dt / 0.22;
-      if (next >= 1) this.throws.delete(s);
-      else this.throws.set(s, next);
+    let carried = false;
+    let carriedZ = 0;
+    let towards = 0;
+    const me = drill.controlled;
+    for (const [s, actor] of this.actors) {
+      const inHand = this.poseSwimmer(s, actor, alpha, dt, bx, by, me);
+      if (inHand) {
+        carried = true;
+        carriedZ = actor.view.view.zIndex + (actor.view.hand.front ? 1 : -1);
+        this.handOffset.x = actor.view.view.position.x + actor.view.hand.x - pathX;
+        this.handOffset.y = actor.view.view.position.y + actor.view.hand.y - pathY;
+      }
+    }
+    const pass = ball.flight?.kind === 'pass' && !ball.flight.interceptor ? ball.flight : null;
+    if (!carried) {
+      const fade = Math.exp(-dt / HAND_EASE);
+      this.handOffset.x *= fade;
+      this.handOffset.y *= fade;
+      // Arriving: it goes to the hand that is waiting for it.
+      if (pass) {
+        const left = this.arrival(pass.receiver, bx, by);
+        const actor = this.actors.get(pass.receiver);
+        if (actor && left < REACH_TIME * 0.6 && actor.view.hand.has) {
+          towards = 1 - left / (REACH_TIME * 0.6);
+          this.handOffset.x += (actor.view.view.position.x + actor.view.hand.x - pathX - this.handOffset.x) * towards;
+          this.handOffset.y += (actor.view.view.position.y + actor.view.hand.y - pathY - this.handOffset.y) * towards;
+        }
+      }
+    }
+    this.ballAt.x = pathX + this.handOffset.x;
+    this.ballAt.y = pathY + this.handOffset.y;
+    const speed = ball.flight?.kind === 'shot' ? ball.flight.plan.speed : ball.flight ? 9 : ball.free ? Math.hypot(ball.vel.x, ball.vel.y) : 0;
+    this.ball.place(this.ballAt.x, this.ballAt.y, ballK, speed, dt);
+    this.ball.ball.zIndex = carried ? carriedZ : by * 100;
+    for (const ghost of this.ball.trail) ghost.zIndex = this.ball.ball.zIndex - 1;
+    this.ballShade.visible = !carried;
+    if (!carried) {
+      layFlat(this.ballShade, camera, bx, by, 0.26 + 0.07 * bz);
+      this.ballShade.alpha = 0.6 / (1 + bz);
     }
 
     // --- In-water HUD ------------------------------------------------------------------------
+    const scale = camera.actorScale;
     this.drawRings(alpha, scale);
-    this.drawEnergy(alpha, scale);
-    this.drawLines(alpha, scale, ballX, ballY);
+    this.drawLines(alpha, scale);
     this.drawCharge(alpha, scale);
     this.drawLabels(alpha);
-
-    this.splashes.update(dt, (x, y, z, out) => this.project(x, y, z, out), scale);
-    for (let i = this.ripples.length - 1; i >= 0; i--) {
-      const r = this.ripples[i] as Ripple;
-      r.age += dt;
-      if (r.age >= r.life) {
-        r.sprite.visible = false;
-        this.ripplePool.push(r.sprite);
-        this.ripples.splice(i, 1);
-        continue;
-      }
-      const k = r.age / r.life;
-      const size = (0.3 + k * (0.9 + r.size)) * (camera.scale / 60);
-      r.sprite.position.set(camera.projectX(r.x), camera.projectY(r.y));
-      r.sprite.scale.set(size, size * TILT);
-      r.sprite.alpha = (1 - k) * 0.45;
-    }
+    this.water.render(camera, dt);
   }
 
-  private poseSwimmer(s: Swimmer, view: SwimmerView, alpha: number, scale: number, ballX: number, ballY: number): void {
+  /** Seconds until the pass in the air gets to its receiver (from where the ball is: replays too). */
+  private arrival(s: Swimmer, bx: number, by: number): number {
+    const flight = this.drill.ball.flight;
+    if (flight?.kind !== 'pass' || flight.receiver !== s || flight.interceptor) return Infinity;
+    const whole = Math.hypot(flight.to.x - flight.from.x, flight.to.y - flight.from.y);
+    return (Math.hypot(flight.to.x - bx, flight.to.y - by) * flight.duration) / Math.max(0.5, whole);
+  }
+
+  /** Returns true when he has the ball in a hand that is drawn. */
+  private poseSwimmer(s: Swimmer, actor: Actor, alpha: number, dt: number, bx: number, by: number, me: Swimmer | null): boolean {
     const { camera, drill } = this;
     const x = lerp(s.prev.x, s.pos.x, alpha);
     const y = lerp(s.prev.y, s.pos.y, alpha);
-    const facing = lerpAngle(s.prevFacing, s.facing, alpha);
-    const t = this.time + (s.player.number % 7) * 0.37;
-    const speed = Math.hypot(s.vel.x, s.vel.y);
-    const sx = camera.projectX(x);
-    const sy = camera.projectY(y);
-    view.view.zIndex = sy;
-    // Substitutes on the bench and players gone for good are not in the water; the excluded fade.
-    view.view.visible = s.away !== true;
-    view.view.alpha = s.excluded ? 0.55 : 1;
-
-    const keeper = s.keeper ? drill.keepers.find((k) => k.swimmer === s) : undefined;
-    if (keeper) {
-      const stretch = keeper.stretch;
-      const lead = Math.sign(keeper.u - keeper.prevU) * -keeper.goal.facing;
-      view.pose({
-        x: sx,
-        y: sy,
-        scale,
-        rise: 0.25 + 0.75 * stretch,
-        facing,
-        twist: lead * 0.35 * stretch,
-        rightArm: Math.PI / 2 - 0.5 + (lead > 0 ? 0.6 * stretch : 0),
-        rightReach: 0.7 + (lead >= 0 ? 0.3 * stretch : 0),
-        leftArm: -Math.PI / 2 + 0.5 - (lead < 0 ? 0.6 * stretch : 0),
-        leftReach: 0.7 + (lead <= 0 ? 0.3 * stretch : 0),
-        time: t,
-        ...(keeper.holding ? { grip: { hand: 'right' as const, x: ballX, y: ballY } } : {}),
-      });
-      return;
+    // Substitutes on the bench and players gone for good are not in the water.
+    const here = s.away !== true;
+    actor.ring.visible = actor.shade.visible = here;
+    if (!here) {
+      actor.view.view.visible = actor.view.sunk.visible = false;
+      return false;
     }
-
-    const hand = s.player.hand === 'left' ? -1 : 1;
-    const scull = Math.PI / 2 - 0.6 + 0.15 * Math.sin(t * 3);
-    let right = scull;
-    let left = -scull;
-    let rightReach = 0.55;
-    let leftReach = 0.55;
-    let twist = 0;
-    if (speed > 0.7 && drill.ball.holder !== s) {
-      // Front crawl: the arms take turns reaching forward.
-      const phase = t * (4 + speed * 2);
-      right = 0.7 + 0.9 * Math.sin(phase);
-      left = -(0.7 + 0.9 * Math.sin(phase + Math.PI));
-      rightReach = 0.6 + 0.4 * Math.cos(phase);
-      leftReach = 0.6 + 0.4 * Math.cos(phase + Math.PI);
-      twist = 0.12 * Math.sin(phase);
-    }
-    if (s.armUp > 0) {
-      // Blocking: the arm goes up and forward, towards the shooter.
-      right = lerp(right, 0.2, s.armUp);
-      rightReach = lerp(rightReach, 1.15, s.armUp);
-    }
-    if (s.struggle > 0) twist += Math.sin(this.time * 18 + s.player.number) * 0.25 * s.struggle;
-    const throwing = this.throws.get(s);
-    if (throwing !== undefined) {
-      // Follow-through of a pass or a shot.
-      const arm = lerp(1.2, 0.1, throwing);
-      if (hand === 1) {
-        right = arm;
-        rightReach = 1;
-      } else {
-        left = -arm;
-        leftReach = 1;
-      }
-      twist -= hand * 0.25 * (1 - throwing);
-    }
+    const input = this.input;
     const holding = drill.ball.holder === s;
-    view.pose({
-      x: sx,
-      y: sy,
-      scale,
-      rise: s.rise,
-      facing,
-      twist: twist + (holding ? hand * 0.3 * s.rise : 0),
-      rightArm: right,
-      rightReach,
-      leftArm: left,
-      leftReach,
-      time: t,
-      ...(holding ? { grip: { hand: hand === 1 ? ('right' as const) : ('left' as const), x: ballX, y: ballY } } : {}),
-    });
-  }
+    input.facing = lerpAngle(s.prevFacing, s.facing, alpha);
+    input.vx = s.vel.x;
+    input.vy = s.vel.y;
+    input.rise = s.rise;
+    input.armUp = s.armUp;
+    input.struggle = s.struggle;
+    input.leftHanded = s.player.hand === 'left';
+    input.holding = holding;
+    input.incoming = this.arrival(s, bx, by);
+    input.defending = this.lastTeam !== s.team;
+    input.cheering = !this.replaying && this.cheerTeam === s.team && !s.excluded;
+    input.keeper = null;
+    input.rivalNear = Infinity;
+    if (s.keeper) {
+      const body = drill.keepers.find((k) => k.swimmer === s);
+      if (body) {
+        this.keeperInput.stretch = body.stretch;
+        this.keeperInput.way = Math.abs(body.u - body.prevU) > 0.004 ? Math.sign(body.u - body.prevU) : 0;
+        this.keeperInput.facing = body.goal.facing;
+        input.keeper = this.keeperInput;
+        input.facing = body.goal.facing === 1 ? Math.PI : 0;
+        // Off his line he turns to where the ball is.
+        if (!holding) input.facing += clamp(Math.atan2(Math.sin(s.facing - input.facing), Math.cos(s.facing - input.facing)), -0.75, 0.75);
+      }
+    } else {
+      if (input.defending) {
+        for (const o of drill.all) {
+          if (o.team === s.team || o.keeper || o.away || o.excluded) continue;
+          const d = Math.hypot(o.pos.x - s.pos.x, o.pos.y - s.pos.y);
+          if (d < input.rivalNear) {
+            input.rivalNear = d;
+            input.rivalAngle = Math.atan2(o.pos.y - s.pos.y, o.pos.x - s.pos.x);
+          }
+        }
+      }
+      // A penalty: his body turns to the post he is thinking of.
+      if (drill.tell && drill.charging?.shooter === s) input.facing += drill.tell * 0.95 * drill.goalOf(s.team).facing;
+    }
+    const drawing = actor.anim.update(dt, input);
+    const p = camera.project(x, y, 0);
+    const picture = actor.view.pose(drawing, p.x, p.y, p.k, this.time + actor.phase * 7);
+    const view = actor.view.view;
+    view.zIndex = y * 100;
 
-  private placeRing(sprite: Sprite, s: Swimmer, alpha: number, scale: number, size: number): void {
-    const x = lerp(s.prev.x, s.pos.x, alpha);
-    const y = lerp(s.prev.y, s.pos.y, alpha);
-    sprite.position.set(this.camera.projectX(x), this.camera.projectY(y));
-    sprite.scale.set(size * scale, size * scale * TILT);
+    // Whoever covers the player you control turns see-through.
+    let target = s.excluded ? 0.55 : 1;
+    if (me && me !== s && y > me.pos.y && y - me.pos.y < 1.7 && Math.abs(x - me.pos.x) < 1.05) target = Math.min(target, 0.42);
+    actor.alpha += (target - actor.alpha) * (1 - Math.exp(-dt * 9));
+    view.alpha = actor.alpha;
+
+    layFlat(actor.shade, camera, x, y + 0.05, 0.62);
+    layFlat(actor.ring, camera, x, y + 0.03, 0.6 + 0.05 * Math.sin(this.time * 2.6 + actor.phase * 9));
+    // The ring wobbles in steps, like a drawing redone by hand.
+    if (Math.floor(this.time * 5 + actor.phase * 5) % 2 === 0) actor.ring.scale.x *= -1;
+    actor.nextWake -= dt;
+    if (actor.nextWake <= 0) {
+      const speed = Math.hypot(s.vel.x, s.vel.y);
+      if (speed > 0.9) this.water.wake(x, y, speed);
+      else if (s.struggle > 0.4) this.water.puff(x + this.rng.range(-0.3, 0.3), y + 0.1, 0.3, 0.6);
+      actor.nextWake = 0.17 + this.rng.next() * 0.08;
+    }
+    return holding && picture?.ball !== null && picture !== null;
   }
 
   private drawRings(alpha: number, scale: number): void {
-    const holder = this.drill.controlled;
-    this.holderRing.visible = holder !== null;
-    this.aura.visible = holder !== null;
-    if (holder) {
-      // A green glow under the player you control, and a ring round it: you see at once who it is
-      // (and, in attack, where the ball is).
-      const pulse = Math.sin(this.time * 5);
-      this.placeRing(this.aura, holder, alpha, scale, 1.7 + 0.08 * pulse);
-      this.aura.alpha = 0.9 + 0.1 * pulse;
-      this.placeRing(this.holderRing, holder, alpha, scale, 0.82 + 0.04 * pulse);
-      this.holderRing.alpha = 1;
+    const { camera, drill } = this;
+    const s = drill.controlled;
+    this.aura.visible = this.tag.visible = s !== null;
+    const g = this.energy.clear();
+    if (s) {
+      const x = lerp(s.prev.x, s.pos.x, alpha);
+      const y = lerp(s.prev.y, s.pos.y, alpha);
+      layFlat(this.aura, camera, x, y + 0.04, 1.1 + 0.05 * Math.sin(this.time * 5));
+      if (this.tagged !== s) {
+        this.tagged = s;
+        this.tagText.text = `${s.player.number}  ${s.player.nickname}`;
+        const w = this.tagText.width + 34;
+        this.tagBack.clear().roundRect(-w / 2, -27, w, 54, 14).fill({ color: 0x081430, alpha: 0.88 });
+      }
+      const p = camera.project(x, y);
+      // Always on screen, above the edge.
+      const ty = Math.min(camera.height - 26 * scale, p.y + 0.6 * SIN * 2.4 * p.k);
+      this.tag.position.set(p.x, ty);
+      this.tag.scale.set(0.46 * scale);
+      if (drill.showsEnergy && !s.keeper) {
+        const w = 58 * scale;
+        const h = 6 * scale;
+        const top = ty + 15 * scale;
+        const e = clamp(s.energy, 0, 1);
+        const color = e < 0.25 ? 0xff5a5a : e < 0.5 ? 0xffd23f : 0x6ee06e;
+        g.roundRect(p.x - w / 2 - 2 * scale, top - 2 * scale, w + 4 * scale, h + 4 * scale, 4 * scale).fill({ color: 0x081430, alpha: 0.88 });
+        if (e > 0) g.roundRect(p.x - w / 2, top, w * e, h, 3 * scale).fill(color);
+      }
     }
-    const selection = this.drill.selection;
+    const selection = drill.selection;
     this.selectRing.visible = selection !== null;
     if (selection) {
-      this.placeRing(this.selectRing, selection.swimmer, alpha, scale, 0.66 + 0.06 * Math.sin(this.time * 10));
-      this.selectRing.alpha = 1;
+      const o = selection.swimmer;
+      layFlat(this.selectRing, camera, lerp(o.prev.x, o.pos.x, alpha), lerp(o.prev.y, o.pos.y, alpha) + 0.04, 0.95 + 0.07 * Math.sin(this.time * 10));
     }
-  }
-
-  /** Under the player you control, a small bar with his energy: green, then yellow below half, red when he needs a change. */
-  private drawEnergy(alpha: number, scale: number): void {
-    const g = this.energy.clear();
-    const s = this.drill.controlled;
-    if (!this.drill.showsEnergy || !s || s.keeper) return;
-    const x = this.camera.projectX(lerp(s.prev.x, s.pos.x, alpha));
-    const y = this.camera.projectY(lerp(s.prev.y, s.pos.y, alpha) + 0.95);
-    const w = 46 * scale;
-    const h = 6 * scale;
-    const e = Math.max(0, Math.min(1, s.energy));
-    const color = e < 0.25 ? 0xff5a5a : e < 0.5 ? 0xffd23f : 0x6ee06e;
-    g.roundRect(x - w / 2 - 2 * scale, y - 2 * scale, w + 4 * scale, h + 4 * scale, 4 * scale).fill({ color: 0x0b1a33, alpha: 0.7 });
-    if (e > 0) g.roundRect(x - w / 2, y, w * e, h, 3 * scale).fill(color);
   }
 
   private dashed(g: Graphics, ax: number, ay: number, bx: number, by: number, dash: number, gap: number): void {
@@ -553,35 +616,37 @@ export class PlayView {
       tipY - Math.sin(angle - 0.45) * size,
       tipX - Math.cos(angle + 0.45) * size,
       tipY - Math.sin(angle + 0.45) * size,
-    ]).fill(color);
+    ])
+      .fill(color)
+      .stroke({ color: INK, width: 2.5, join: 'round' });
   }
 
-  private drawLines(alpha: number, scale: number, ballX: number, ballY: number): void {
+  private drawLines(alpha: number, scale: number): void {
     const { camera, drill } = this;
     const g = this.lines.clear();
 
     // Drives in progress: a subtle dashed arrow to where each one is going.
     for (const drive of drill.drives.values()) {
       const d = drive.driver;
-      const fx = camera.projectX(lerp(d.prev.x, d.pos.x, alpha));
-      const fy = camera.projectY(lerp(d.prev.y, d.pos.y, alpha));
-      const tx = camera.projectX(drive.destination.x);
-      const ty = camera.projectY(drive.destination.y);
-      this.dashed(g, fx, fy, tx, ty, 14 * scale, 10 * scale);
-      g.stroke({ color: drive.phase === 'free' ? 0xffd23f : 0xffffff, width: 3 * scale, alpha: 0.55 });
+      const x = lerp(d.prev.x, d.pos.x, alpha);
+      const y = lerp(d.prev.y, d.pos.y, alpha);
+      const to = drive.destination;
+      this.dashed(g, camera.projectX(x, y), camera.projectY(y), camera.projectX(to.x, to.y), camera.projectY(to.y), 14 * scale, 10 * scale);
+      g.stroke({ color: drive.phase === 'free' ? 0xffd23f : 0xffffff, width: 4 * scale, alpha: 0.7 });
     }
 
     // HABILIDAD held: where the chosen team-mate would drive.
     const selection = drill.selection;
     if (selection?.destination) {
-      const s = selection.swimmer;
-      const fx = camera.projectX(s.pos.x);
-      const fy = camera.projectY(s.pos.y);
-      const tx = camera.projectX(selection.destination.x);
-      const ty = camera.projectY(selection.destination.y);
+      const s = selection.swimmer.pos;
+      const to = selection.destination;
+      const fx = camera.projectX(s.x, s.y);
+      const fy = camera.projectY(s.y);
+      const tx = camera.projectX(to.x, to.y);
+      const ty = camera.projectY(to.y);
       this.dashed(g, fx, fy, tx, ty, 16 * scale, 9 * scale);
-      g.stroke({ color: SELECT_COLOR, width: 4 * scale, alpha: 0.9 });
-      this.arrowHead(g, tx, ty, fx, fy, 16 * scale, SELECT_COLOR);
+      g.stroke({ color: SELECT_COLOR, width: 5 * scale, alpha: 0.95 });
+      this.arrowHead(g, tx, ty, fx, fy, 18 * scale, SELECT_COLOR);
     }
 
     // Pass preview: arrow to the receiving point and the receiver's number, coloured by risk.
@@ -589,36 +654,38 @@ export class PlayView {
     this.badge.visible = best !== null;
     if (!best) return;
     const color = RISK_COLORS[riskColor(best.risk, this.passTuning)];
-    const tx = camera.projectX(best.point.x, best.endZ);
+    const { x: ballX, y: ballY } = this.ballAt;
+    const tx = camera.projectX(best.point.x, best.point.y, best.endZ);
     const ty = camera.projectY(best.point.y, best.endZ);
-    const length = Math.hypot(tx - ballX, ty - ballY);
-    const trim = Math.max(0, length - 18 * scale);
-    const ex = ballX + ((tx - ballX) / (length || 1)) * trim;
-    const ey = ballY + ((ty - ballY) / (length || 1)) * trim;
-    g.moveTo(ballX, ballY).lineTo(ex, ey).stroke({ color: 0x04112a, width: 9 * scale, alpha: 0.45, cap: 'round' });
-    g.moveTo(ballX, ballY).lineTo(ex, ey).stroke({ color, width: 5.5 * scale, cap: 'round' });
-    this.arrowHead(g, tx, ty, ballX, ballY, 20 * scale, color);
+    const length = Math.hypot(tx - ballX, ty - ballY) || 1;
+    const trim = Math.max(0, length - 18 * scale) / length;
+    const ex = ballX + (tx - ballX) * trim;
+    const ey = ballY + (ty - ballY) * trim;
+    g.moveTo(ballX, ballY).lineTo(ex, ey).stroke({ color: INK, width: 11 * scale, alpha: 0.75, cap: 'round' });
+    g.moveTo(ballX, ballY).lineTo(ex, ey).stroke({ color, width: 6 * scale, cap: 'round' });
+    this.arrowHead(g, tx, ty, ballX, ballY, 22 * scale, color);
 
     const r = best.receiver;
-    const rx = camera.projectX(lerp(r.prev.x, r.pos.x, alpha));
-    const ry = camera.projectY(lerp(r.prev.y, r.pos.y, alpha));
+    const ry = lerp(r.prev.y, r.pos.y, alpha);
     if (this.badgeNumber !== r.player.number || this.badgeColor !== color) {
       this.badgeNumber = r.player.number;
       this.badgeColor = color;
       this.badgeText.text = String(r.player.number);
-      this.badgeDisc.clear().circle(0, 0, 24).fill(color).stroke({ color: 0x04112a, width: 4 });
+      this.badgeDisc.clear().circle(0, 0, 24).fill(color).stroke({ color: INK, width: 4 });
     }
-    this.badge.position.set(rx, ry - 58 * scale);
+    this.badge.position.set(camera.projectX(lerp(r.prev.x, r.pos.x, alpha), ry, 1.75), camera.projectY(ry, 1.75));
     this.badge.scale.set(scale * (1 + 0.06 * Math.sin(this.time * 8)));
   }
 
   private drawCharge(alpha: number, scale: number): void {
     const { camera, drill } = this;
     const c = drill.charging;
-    this.bar.visible = c !== null;
-    this.aim.visible = c !== null;
-    this.bounceMark.visible = c !== null && c.aim.mode === 'skip';
-    if (!c) return;
+    // The mark is only for whoever shoots with the pad; in a penalty the rival's bar is hidden too.
+    const mine = c !== null && drill.controlled === c.shooter;
+    this.bar.visible = c !== null && (mine || (drill.tell ?? null) === null);
+    this.aim.visible = mine;
+    this.bounceMark.visible = mine && c.aim.mode === 'skip';
+    if (!c || !this.bar.visible) return;
     const s = c.shooter;
     const goal = drill.goalOf(s.team);
     const px = lerp(s.prev.x, s.pos.x, alpha);
@@ -626,15 +693,17 @@ export class PlayView {
     const zone = optimalZone(s.player.stats.accuracy, this.shotTuning);
     const barHeight = 150 * scale;
     const barWidth = 22 * scale;
-    const x = camera.projectX(px) - goal.facing * 78 * scale - barWidth / 2;
-    const y = camera.projectY(py) - barHeight * 0.62;
+    // Behind him, clear of the arm that is going to throw.
+    const at = camera.project(px, py);
+    const x = clamp(at.x - goal.facing * (1.75 * at.k + 14 * scale) - barWidth / 2, 12, camera.width - barWidth - 12);
+    const y = at.y + 0.25 * at.k - barHeight;
     const fill = c.charge;
     const inZone = fill >= zone.start && fill <= zone.end;
     const color = fill < zone.start ? 0x7fd3ff : inZone ? 0x62e08f : 0xe23b46;
     this.bar
       .clear()
-      .roundRect(x - 4, y - 4, barWidth + 8, barHeight + 8, 8)
-      .fill({ color: 0x04112a, alpha: 0.85 })
+      .roundRect(x - 5, y - 5, barWidth + 10, barHeight + 10, 9)
+      .fill({ color: INK, alpha: 0.92 })
       .rect(x, y + barHeight * (1 - zone.end), barWidth, barHeight * (zone.end - zone.start))
       .fill({ color: 0x62e08f, alpha: 0.45 })
       .rect(x, y + barHeight * (1 - fill), barWidth, barHeight * fill)
@@ -645,14 +714,14 @@ export class PlayView {
 
     const aimU = c.aim.side * (goal.halfWidth - this.shotTuning.apuntadoPalo);
     const aimV = c.aim.mode === 'lob' ? this.shotTuning.vaselina.alturaApuntado : this.shotTuning.alturaApuntado;
-    this.aim.position.set(camera.projectX(goal.x, aimV), camera.projectY(goal.y + aimU, aimV));
-    this.aim.scale.set(scale * (1 + 0.08 * Math.sin(this.time * 9)));
-    this.aim.alpha = c.aim.side === 0 ? 0.45 : 1;
+    const spot = camera.project(goal.x, goal.y + aimU, aimV * LIFT);
+    this.aim.position.set(spot.x, spot.y);
+    this.aim.scale.set(0.78 * scale * (1 + 0.08 * Math.sin(this.time * 9)));
+    this.aim.alpha = c.aim.side === 0 ? 0.55 : 1;
     if (this.bounceMark.visible) {
       const before = this.shotTuning.bote.distanciaAntesDeGol;
       const k = 1 - before / Math.max(before + 0.5, Math.abs(goal.x - px));
-      this.bounceMark.position.set(camera.projectX(goal.x - goal.facing * before), camera.projectY(lerp(py, goal.y + aimU, k)));
-      this.bounceMark.scale.set(0.5 * scale, 0.5 * scale * TILT);
+      layFlat(this.bounceMark, camera, goal.x - goal.facing * before, lerp(py, goal.y + aimU, k), 0.42);
     }
   }
 
@@ -667,10 +736,11 @@ export class PlayView {
       }
       const x = l.swimmer ? lerp(l.swimmer.prev.x, l.swimmer.pos.x, alpha) : l.x;
       const y = l.swimmer ? lerp(l.swimmer.prev.y, l.swimmer.pos.y, alpha) : l.y;
-      l.text.position.set(camera.projectX(x), camera.projectY(y) - 40 * camera.actorScale);
+      const p = camera.project(x, y, 1.5);
+      const half = (l.text.width / 2) * 1 + 8;
+      l.text.position.set(clamp(p.x, half, Math.max(half, camera.width - half)), Math.max(96, p.y));
       // Pops in big, settles, then fades at the end.
-      const settle = Math.max(1, l.text.scale.x - 0.08);
-      l.text.scale.set(settle);
+      l.text.scale.set(Math.max(1, l.text.scale.x - 0.08));
       l.text.alpha = l.sticky ? 1 : clamp((l.until - this.time) / 0.25, 0, 1);
     }
   }

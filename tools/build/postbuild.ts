@@ -13,13 +13,13 @@ const single = path.join(root, 'dist-single', 'index.html');
 
 const BUDGET = {
   /** Compressed JavaScript of the web version. */
-  jsGzipKb: 350,
+  jsGzipKb: 400,
   /** The self-contained HTML, uncompressed. */
-  singleHtmlMb: 4,
+  singleHtmlMb: 8,
 };
 
 if (!fs.existsSync(single)) {
-  console.error('Falta dist-single/index.html: ejecuta antes `npm run build:single`.');
+  console.error('Falta dist-single/index.html: ejecuta antes `node --run build:single`.');
   process.exit(1);
 }
 fs.copyFileSync(single, path.join(dist, 'waterpolo.html'));

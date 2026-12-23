@@ -37,7 +37,7 @@ export function Install() {
                   Toca el botón <b>Compartir</b> y elige <b>Añadir a pantalla de inicio</b>.
                 </li>
                 <li>
-                  Ábrelo desde el icono <b>Iruña Stars</b>: arranca a pantalla completa y funciona sin conexión.
+                  Ábrelo desde el icono <b>Iruña Stars II</b>: arranca a pantalla completa y funciona sin conexión.
                 </li>
               </ol>
             ) : (
@@ -47,7 +47,7 @@ export function Install() {
                     Abre el menú del navegador y elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.
                   </li>
                   <li>
-                    Ábrelo desde el icono <b>Iruña Stars</b>.
+                    Ábrelo desde el icono <b>Iruña Stars II</b>.
                   </li>
                 </ol>
                 {canInstall && (

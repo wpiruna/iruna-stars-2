@@ -10,8 +10,8 @@ import { pickPhrase, type GameData } from '../data/load';
 import type { Player, Referee, Team } from '../data/model';
 import type { Controller } from '../input/controller';
 import type { SaveStore } from '../persist/storage';
-import { TILT, type Camera } from '../render/camera';
-import { BEHIND_GOAL } from '../render/pool';
+import type { Camera } from '../render/camera';
+import { frameMatch, frameReplay } from '../render/director';
 import { PlayView } from '../render/playview';
 import type { QualityProfile } from '../render/quality';
 import { pickLineup } from '../sim/attack/formation';
@@ -19,6 +19,7 @@ import type { Slot } from '../sim/attack/types';
 import { pickKeeper } from '../sim/duel/shootout';
 import { fieldFromRules } from '../sim/field';
 import { Match } from '../sim/match/match';
+import { flatLens } from '../sim/view';
 import type { Swimmer } from '../sim/attack/types';
 import type { MatchEvent } from '../sim/match/types';
 import { emptyHud, hud, type BannerTone, type HudBench, type HudBenchPlayer, type HudChanges } from '../ui/hud';
@@ -26,7 +27,6 @@ import { swimActivity } from './ambience';
 import { GoalReplay } from './replay';
 import { capsOf, resolveSquad } from './squad';
 import type { Goal } from '../sim/field';
-import { frameAttack } from './attack';
 import { vibrate } from './platform';
 import type { DebugCall, Session } from './session';
 import { debugParam } from '../debug/config';
@@ -160,7 +160,8 @@ export class MatchSession implements Session {
       match: data.tuning.partido,
       shot: data.tuning.tiro,
       keeperTuning: data.tuning.portero,
-      tilt: TILT,
+      // The camera of the view, as soon as there is one (below).
+      lens: flatLens(),
       rng: this.rng.fork('match'),
       difficulty: save.settings.difficulty,
       tapMs: data.tuning.controles.umbralToqueMs.teclado,
@@ -188,8 +189,9 @@ export class MatchSession implements Session {
         },
       },
       (camera, snap) => this.direct(camera, snap),
-      this.caps,
+      { capColors: this.caps, crowd: !lab, club: data.club.name },
     );
+    this.match.setup.lens = this.playView.camera;
     this.view = this.playView.view;
     // Water always; a crowd only for real matches (the labs are training).
     deps.sfx.startAmbience({ crowd: !lab });
@@ -253,65 +255,14 @@ export class MatchSession implements Session {
     }
   }
 
-  /** Where the camera looks: the whole pool for the sprint, the ball on the break, the attack when it is set. */
+  /** Where the camera looks: the play, or the goal being replayed. */
   private direct(camera: Camera, snap: boolean): void {
     const m = this.match;
-    const field = m.setup.field;
-    const ball = m.ball.pos;
-    const att = m.attackingSide;
     if (this.replay?.playing && this.replayGoal) {
-      // Replay: closer, between the ball and the goal it went into.
-      const goal = this.replayGoal;
-      const r = m.setup.match.repeticion;
-      // At least 9 m of pool in view, so a penalty is not too tight.
-      const span = Math.max(9, Math.abs(ball.x - goal.x) + 4);
-      const nearX = goal.x - goal.facing * span;
-      const minX = Math.min(nearX, goal.x + goal.facing * BEHIND_GOAL * 0.5);
-      const maxX = Math.max(nearX, goal.x + goal.facing * BEHIND_GOAL * 0.5);
-      const fit = camera.fit(minX, maxX, Math.min(ball.y, goal.y) - 3.2, Math.max(ball.y, goal.y) + 3.2, 120);
-      camera.frame({ x: (Math.max(Math.min(ball.x, Math.max(nearX, goal.x)), Math.min(nearX, goal.x)) + goal.x) / 2, y: (ball.y + goal.y) / 2, ppm: fit.ppm * r.zoom }, snap);
+      frameReplay(camera, m.setup.field, this.replayGoal, m.ball.pos, m.setup.match.repeticion.zoom, snap);
       return;
     }
-    switch (m.phase) {
-      case 'positional':
-        if (att) frameAttack(camera, att.attacks, ball.y, snap, this.headroom);
-        return;
-      case 'setPiece':
-        if (att && (m.setPiece?.kind === 'corner' || m.setPiece?.resume === 'positional')) {
-          frameAttack(camera, att.attacks, ball.y, snap, this.headroom);
-          return;
-        }
-        break;
-      case 'penalty': {
-        // Shooter on the 5 m and the goal, like a goal replay.
-        const goal = m.goalOf(m.penalty?.side ?? m.possession ?? 0);
-        const fit = camera.fit(Math.min(goal.x, goal.x - goal.facing * 8), Math.max(goal.x, goal.x - goal.facing * 8) + BEHIND_GOAL * 0.5, 4, 16, 90);
-        camera.frame({ x: goal.x - goal.facing * 3.4, y: 10, ppm: fit.ppm }, snap);
-        return;
-      }
-      case 'goal': {
-        const goal = m.goalOf(m.score[0] + m.score[1] > 0 ? (m.lastScorer?.team ?? 0) : 0);
-        const fit = camera.fit(Math.min(goal.x, goal.x - goal.facing * 7), Math.max(goal.x, goal.x - goal.facing * 7) + BEHIND_GOAL * 0.5, 4, 16, 90);
-        camera.frame({ x: goal.x - goal.facing * 2.6, y: 10, ppm: fit.ppm }, snap);
-        return;
-      }
-      case 'swimOffReady':
-      case 'swimOff':
-      case 'periodEnd':
-      case 'fullTime': {
-        const fit = camera.fit(field.length / 2 - 8, field.length / 2 + 8, 0.5, field.width - 0.5, m.setup.match.camara.sprint);
-        camera.frame({ x: field.length / 2, y: field.width / 2, ppm: fit.ppm }, snap);
-        return;
-      }
-      default:
-        break;
-    }
-    // On the move: follow the ball, looking ahead towards the goal being attacked.
-    const facing = att ? att.attacks.facing : 1;
-    const ppm = Math.max(camera.fit(0, 1, 1, field.width - 1, 200).ppm, m.setup.match.camara.transicion);
-    const half = camera.width / ppm / 2;
-    const x = Math.min(Math.max(ball.x + facing * m.setup.match.camara.adelanto, half - BEHIND_GOAL - 1), field.length + BEHIND_GOAL + 1 - half);
-    camera.frame({ x, y: 10 + (ball.y - 10) * 0.25, ppm }, snap);
+    frameMatch(camera, m, snap, this.headroom);
   }
 
   layout(width: number, height: number): void {
@@ -638,12 +589,12 @@ export class MatchSession implements Session {
       const text = ex.forGame ? 'FUERA' : ex.canReturn ? '¡VUELVE!' : String(Math.ceil(ex.left));
       if (this.tags.get(s) === text) continue;
       this.tags.set(s, text);
-      this.playView.tag(s, text, s.team === 0 ? 0xff8b8b : 0xffd23f);
+      this.playView.setTag(s, text, s.team === 0 ? 0xff8b8b : 0xffd23f);
     }
     for (const s of [...this.tags.keys()]) {
       if (seen.has(s)) continue;
       this.tags.delete(s);
-      this.playView.tag(s, null);
+      this.playView.setTag(s, null);
     }
   }
 
@@ -738,6 +689,7 @@ export class MatchSession implements Session {
           this.banner('¡GOL!', ours ? 'great' : 'bad', `${scorer} · ${event.score[0]}–${event.score[1]}`);
         }
         sfx.crowd(ours ? 'goalUs' : 'goalThem');
+        this.playView.celebrate(event.side);
         if (save.settings.vibration) vibrate(ours ? [30, 40, 60] : 40);
         break;
       }
@@ -799,6 +751,7 @@ export class MatchSession implements Session {
         break;
       }
       case 'phase':
+        if (event.phase !== 'goal') this.playView.celebrate(null);
         if (event.phase === 'swimOffReady' && m.period > 1) this.banner(`${ORDINAL[m.period]} PERIODO`, 'neutral', '¡Machaca HABILIDAD en el sprint!');
         break;
       case 'fullTime':
