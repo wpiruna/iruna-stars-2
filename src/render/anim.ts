@@ -88,7 +88,8 @@ export class Animator {
     this.sector = -1;
   }
 
-  update(dt: number, s: AnimInput): Drawing {
+  update(elapsed: number, s: AnimInput): Drawing {
+    const dt = Math.max(0, elapsed);
     const k = 1 - Math.exp(-dt / 0.14);
     this.vx += (s.vx - this.vx) * k;
     this.vy += (s.vy - this.vy) * k;

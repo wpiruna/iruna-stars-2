@@ -373,7 +373,8 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
       requestAnimationFrame(frame);
       return;
     }
-    const elapsed = Math.min(now - last, 250);
+    // The browser stamps a frame a little before it runs: right after loading, that is before `last`.
+    const elapsed = Math.min(Math.max(0, now - last), 250);
     last = now;
     quality.sample(elapsed);
     // Slow motion stretches simulated time; the picture keeps its full frame rate.

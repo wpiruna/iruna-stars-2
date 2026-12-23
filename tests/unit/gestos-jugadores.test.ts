@@ -40,6 +40,12 @@ describe('gestos de los jugadores', () => {
     expect([...missing]).toEqual([]);
   });
 
+  it('un fotograma con el tiempo al revés (al arrancar) no deja a nadie sin dibujo', () => {
+    const a = new Animator(0.1);
+    a.update(-0.9, { ...base, vx: 1.6 });
+    expect(play(a, { vx: 1.6 }, 1).filter((d) => !(key(d) in drawings))).toEqual([]);
+  });
+
   it('las láminas y el juego cuentan los mismos dibujos por gesto', () => {
     const count = new Map<string, number>();
     for (const k of Object.keys(drawings)) {
