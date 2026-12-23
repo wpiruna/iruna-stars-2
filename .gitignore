@@ -1,0 +1,27 @@
+node_modules/
+dist/
+dist-single/
+data/generado/img/
+public/icons/
+
+# Generados por `npm run datos` (se rehacen en cada build)
+data/equipo.json
+data/equipos.json
+data/arbitros.json
+data/copa.json
+data/textos/emilio.json
+data/textos/humor.json
+data/generado/club.json
+data/generado/estado.json
+data/generado/reglas.ajustes.json
+
+# Bloqueos de LibreOffice / Excel al tener la hoja abierta
+.~lock.*
+~$*
+*.log
+.DS_Store
+
+# Taller de los dibujos de jugadores (solo desarrollo, pesa mucho; ver tools/atletas/LEEME.md)
+/fuentes-3d/
+/herramientas/
+/muestras/

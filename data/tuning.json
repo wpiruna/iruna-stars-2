@@ -1,0 +1,784 @@
+{
+  "_nota": "Constantes de juego que se ajustan probando (física, tiro, IA, árbitro). No es reglamento: eso va en reglas.json.",
+  "calidad": {
+    "bajarSiMsPorFrame": 19,
+    "segundosParaBajar": 3,
+    "niveles": {
+      "alta": {
+        "densidadMax": 2,
+        "causticas": 1,
+        "particulas": 1
+      },
+      "media": {
+        "densidadMax": 1.5,
+        "causticas": 0.5,
+        "particulas": 0.6
+      },
+      "baja": {
+        "densidadMax": 1,
+        "causticas": 0,
+        "particulas": 0.3
+      }
+    }
+  },
+  "controles": {
+    "umbralToqueMs": {
+      "teclado": 180,
+      "mando": 200,
+      "tactil": 220
+    },
+    "zonaMuertaPad": 0.18,
+    "bufferEntradaMs": 300
+  },
+  "tiro": {
+    "_nota": "Barra de carga y física del tiro. Velocidades en m/s, distancias en metros, tiempos en segundos.",
+    "segundosCarga": 0.9,
+    "segundosTiroRapido": 0.15,
+    "segundosMaximoCargado": 1.3,
+    "zonaOptimaCentro": 0.78,
+    "zonaOptimaSemiancho": {
+      "min": 0.04,
+      "max": 0.11
+    },
+    "velocidadMaxima": {
+      "min": 13,
+      "max": 26
+    },
+    "potenciaTiroRapido": 0.72,
+    "potenciaMinimaCargado": 0.55,
+    "dispersionA6m": {
+      "min": 0.14,
+      "max": 0.5
+    },
+    "dispersionVertical": 0.6,
+    "exponenteDistancia": 0.8,
+    "factorTiroRapido": 1.3,
+    "factorCorto": 1.12,
+    "factorPasado": 3.5,
+    "factorBote": 1.15,
+    "factorVaselina": 1.5,
+    "apuntadoPalo": 0.42,
+    "alturaApuntado": 0.5,
+    "bote": {
+      "distanciaAntesDeGol": 1.9,
+      "perdidaVelocidad": 0.12
+    },
+    "vaselina": {
+      "velocidad": 8.5,
+      "alturaMaxima": 2.3,
+      "alturaApuntado": 0.62
+    },
+    "paloYDentro": 0.35,
+    "_misil": "Rasgo Misil (GDD §11.4, hoja → Rasgo): su tiro sale un 'misil' más rápido (multiplica su velocidad máxima).",
+    "misil": 0.07,
+    "poste": {
+      "dentro": 0.03,
+      "fuera": 0.08
+    },
+    "alturaSuelta": {
+      "rapido": 0.25,
+      "cargado": 0.8
+    },
+    "segundosSubida": 0.25
+  },
+  "portero": {
+    "_nota": "Modelo de parada. 'abierto' = juego normal; 'penalti' = sobre la línea y teniendo que adivinar.",
+    "limites": {
+      "min": 0.05,
+      "max": 0.95
+    },
+    "pendiente": 5,
+    "pesoAltura": 0.7,
+    "alturaManos": 0.35,
+    "abierto": {
+      "alcance": 0.86,
+      "reaccion": {
+        "min": 0.16,
+        "max": 0.31
+      },
+      "estirada": {
+        "min": 1.5,
+        "max": 2.8
+      }
+    },
+    "penalti": {
+      "alcance": 0.3,
+      "reaccion": {
+        "min": 0.17,
+        "max": 0.33
+      },
+      "estirada": {
+        "min": 2.6,
+        "max": 4.4
+      },
+      "factorAdivinar": 0.6,
+      "alcanceLadoContrario": 0.25
+    },
+    "extraReaccionBote": {
+      "min": 0.02,
+      "max": 0.08
+    },
+    "vaselina": {
+      "reaccion": {
+        "min": 0.25,
+        "max": 0.45
+      },
+      "retroceso": {
+        "min": 0.9,
+        "max": 1.8
+      },
+      "profundidad": 0.5
+    },
+    "errorColocacion": {
+      "min": 0.06,
+      "max": 0.34
+    },
+    "blocaje": {
+      "velocidadMaxima": 17,
+      "margenMinimo": 0.25
+    },
+    "salida": {
+      "_nota": "Salida (GDD §10): ante un tirador solo a menos de 'distancia' m, el portero sale y cierra el ángulo: gana hasta 'alcance' m de alcance con Salida 10 (el Kamikaze sale 'kamikaze' veces más).",
+      "alcance": 0.35,
+      "distancia": 5,
+      "kamikaze": 1.5
+    },
+    "rasgos": {
+      "_nota": "Rasgos del portero: Muro multiplica su alcance por 1 + 'muro'; Inseguro deja entrar, con probabilidad 'inseguro', uno que tenía parado (la cantada).",
+      "muro": 0.08,
+      "inseguro": 0.05
+    }
+  },
+  "penalti": {
+    "_nota": "Tanda de penaltis: comportamiento de la IA y ventanas de reacción del portero humano.",
+    "segundosLimite": 8,
+    "ia": {
+      "esperaAntesDeCargar": {
+        "min": 0.9,
+        "max": 1.7
+      },
+      "errorCarga": {
+        "min": 0.035,
+        "max": 0.1
+      },
+      "probTiroRapido": 0.08,
+      "modos": {
+        "directo": 0.68,
+        "bote": 0.24,
+        "vaselina": 0.08
+      },
+      "probCentro": 0.1,
+      "leerAlLanzador": {
+        "min": 0.0,
+        "max": 0.16
+      },
+      "probQuedarse": 0.28
+    },
+    "portero": {
+      "ventanaTrasDisparo": 0.12,
+      "anticipoMaximo": 0.25,
+      "calidadTardia": 0.55,
+      "probReapuntar": {
+        "facil": 0.2,
+        "normal": 0.5,
+        "dificil": 0.8
+      }
+    },
+    "dificultad": {
+      "facil": {
+        "leer": 0.5,
+        "errorCarga": 1.6
+      },
+      "normal": {
+        "leer": 1,
+        "errorCarga": 1
+      },
+      "dificil": {
+        "leer": 1.5,
+        "errorCarga": 0.7
+      }
+    },
+    "segundosEntreTiros": 1.6,
+    "segundosDesenlace": 1.9
+  },
+  "ataque": {
+    "_nota": "Ataque posicional (F2). Velocidades en m/s, distancias en metros, tiempos en segundos salvo los que acaban en Ms.",
+    "nado": {
+      "velocidad": {
+        "min": 1.25,
+        "max": 2.15
+      },
+      "aceleracion": 3.4,
+      "radio": 0.42,
+      "separacion": 1.15,
+      "fuerzaSeparacion": 1.6,
+      "zona": 0.55,
+      "giro": 7
+    },
+    "posesion": {
+      "pausaInicio": 1.0,
+      "pausaFinal": 2.4
+    },
+    "zona": {
+      "distanciaMinima": 2.15,
+      "abrirLinea": 0.45,
+      "mano": {
+        "_nota": "Coste de cada puesto según la mano (se suma al del Puesto; la distancia vale unos 0,6 por metro): los zurdos juegan siempre por la derecha del ataque; al centro (boya, cierre) solo si no queda sitio a la derecha.",
+        "zurdoEnSuLado": -1,
+        "zurdoAlOtroLado": 5,
+        "diestroALaDerecha": 0.15,
+        "zurdoAlCentro": 2.5
+      }
+    },
+    "control": {
+      "zonaMuerta": 0.2,
+      "cancelarTactilMs": 120,
+      "sinPaseTrasHabilidadMs": 120,
+      "toqueHabilidadMs": 250,
+      "acordeMs": 60,
+      "bufferMs": 300
+    },
+    "pase": {
+      "cono": 50,
+      "conoAmplio": 90,
+      "guardaIntencion": 20,
+      "conoPortero": 15,
+      "conoEntrada": 60,
+      "pesos": {
+        "angulo": 0.5,
+        "riesgo": 0.2,
+        "libre": 0.15,
+        "distancia": 0.1,
+        "papel": 0.05
+      },
+      "histeresis": 0.06,
+      "velocidad": {
+        "min": 7.5,
+        "max": 12.5
+      },
+      "factor": {
+        "seco": 1,
+        "mojado": 0.78,
+        "adelantado": 0.9,
+        "largo": 1.1
+      },
+      "arco": {
+        "seco": 0.75,
+        "mojado": 0.6,
+        "adelantado": 0.45,
+        "largo": 1.8
+      },
+      "alturaMano": 0.75,
+      "alturaRecepcion": 0.9,
+      "ladoMojado": 0.6,
+      "manoHaciaBalon": 0.35,
+      "distanciaLargo": 9,
+      "marcado": {
+        "distancia": 1.0,
+        "pegado": 0.6
+      },
+      "defensor": {
+        "reaccion": {
+          "lento": 0.44,
+          "rapido": 0.24
+        },
+        "estirada": 2.6,
+        "alcance": 0.7,
+        "alturaAlcance": 1.35,
+        "pendiente": 9,
+        "escudoCuerpo": 0.1,
+        "radioEscudo": 1.2,
+        "disputa": 0.6,
+        "aceleracion": 6,
+        "factorPropio": 0.3,
+        "rodeo": 0.5,
+        "alcanceAnticipacion": 0.35,
+        "portero": { "_nota": "El portero rival también corta pases a su área (GDD §10): reacciona según su Salida, llega a 'alcance' m con los brazos (más 'kamikaze' si tiene ese rasgo) y hasta 'altura' m de alto; el cuerpo del receptor no le tapa y su probabilidad se multiplica por 'factor'.", "alcance": 1.2, "altura": 2.1, "kamikaze": 0.4, "factor": 0.35 }
+      },
+      "colores": {
+        "verde": 0.2,
+        "ambar": 0.45
+      },
+      "error": {
+        "min": 0.12,
+        "max": 0.55
+      },
+      "alcanceRecepcion": 1.0,
+      "adelantoReceptor": 1.0,
+      "_cerebro": "Rasgo Cerebro (GDD §11.4): pasa como si tuviera estos puntos más de Pase (más rápido y más preciso).",
+      "cerebro": 1.5,
+      "manoLejosDefensor": 0.7
+    },
+    "entrada": {
+      "arranque": 0.15,
+      "velocidad": 1.15,
+      "reaccion": {
+        "min": 0,
+        "max": 1.0
+      },
+      "pendiente": 3,
+      "ruido": 1.1,
+      "atencionLadoDebil": 0.1,
+      "ventanaLibre": {
+        "min": 1.0,
+        "max": 1.5
+      },
+      "ventajaLibre": 0.8,
+      "cierraVentaja": 0.4,
+      "progresoMinimo": 0.35,
+      "distanciaDestino": 2.5,
+      "ladoPalo": 1.3,
+      "duracionMax": 2.6,
+      "maxSimultaneas": 2,
+      "arrastre": 1.6,
+      "rodear": {
+        "distancia": 1.6,
+        "lado": 1.0,
+        "avance": 0.8
+      },
+      "impulso": 1.3,
+      "lectura": 0.06,
+      "despiste": 0.06,
+      "despisteSegundos": 0.5
+    },
+    "boya": {
+      "deriva": 0.22,
+      "retorno": 0.12,
+      "ruido": 0.18,
+      "distanciaDefensor": 0.62,
+      "lucha": {
+        "segundos": 0.8,
+        "empuje": 0.9,
+        "castigo": 0.3,
+        "pendiente": 3,
+        "base": 0.3
+      },
+      "giro": {
+        "segundos": 0.35,
+        "pendiente": 3,
+        "peso": 1.5,
+        "base": 0.2,
+        "robo": 0.35
+      },
+      "presion": {
+        "ganada": 0.25,
+        "perdida": 0.9,
+        "rosca": {
+          "ganada": 0.3,
+          "perdida": 0.65
+        }
+      }
+    },
+    "defensa": {
+      "distancia": 0.9,
+      "distanciaPoseedor": 0.8,
+      "hundimiento": {
+        "zona": 0.38,
+        "presion": 0.1
+      },
+      "brazo": {
+        "subida": {
+          "min": 2.0,
+          "max": 5.0
+        },
+        "distancia": 2.6
+      },
+      "robo": {
+        "distancia": 0.95,
+        "tiempoMinimo": 0.7,
+        "porSegundo": {
+          "min": 0.004,
+          "max": 0.03
+        },
+        "pendiente": 3
+      },
+      "bloqueo": {
+        "distancia": 2.6,
+        "pasillo": 0.55,
+        "prob": {
+          "min": 0.06,
+          "max": 0.24
+        },
+        "factorBote": 0.6
+      },
+      "presion": {
+        "cerca": 0.6,
+        "lejos": 2.2
+      }
+    },
+    "escapada": {
+      "impulso": 2.7,
+      "duracion": 0.6,
+      "proteccion": 1.1,
+      "enfriamiento": 1.6
+    },
+    "portero": {
+      "velocidadLateral": {
+        "min": 1.6,
+        "max": 3.0
+      }
+    },
+    "suelto": {
+      "recoger": 0.55,
+      "recogerPortero": 0.9,
+      "frenado": 1.6,
+      "persecucion": 1.15
+    },
+    "rasgos": {
+      "_nota": "Rasgos de los jugadores de campo (GDD §11.4, hoja → Rasgo), con efectos pequeños. Imán: alcanza los balones sueltos desde 1 + 'iman' veces más lejos. Regateador: le roban 'regateador' veces lo normal. Los demás, junto a lo que tocan: Misil 'tiro.misil', Cerebro 'ataque.pase.cerebro' (puntos de Pase) y 'partido.ia.cerebro' (decide mejor), Diésel 'partido.energia.diesel', Leñador 'partido.faltas.lenador'.",
+      "iman": 0.4,
+      "regateador": 0.6
+    }
+  },
+  "partido": {
+    "_nota": "Partido completo (F3): sprint inicial, transiciones, saques, periodos, IA atacante y defensa del jugador. Tiempos en segundos reales salvo los del marcador.",
+    "sprint": {
+      "preparacion": 1.6,
+      "velocidad": 1.12,
+      "bonusMax": 0.15,
+      "pulsacionesMax": 6,
+      "pulsacionesIa": {
+        "facil": 3,
+        "normal": 4.5,
+        "dificil": 5.5
+      },
+      "recoger": 0.6
+    },
+    "transicion": {
+      "estable": 0.3,
+      "maxVentaja": 4.5,
+      "reparto": 0.4,
+      "peligro": 3,
+      "profundidad": 2.8,
+      "carrilMax": 3,
+      "conBalon": 0.9,
+      "ventajaDesde": 9,
+      "libre": 2.2,
+      "ventajaMinima": 0.4,
+      "primeraOleada": 2,
+      "velocidad": 1.35,
+      "robo": 0.35,
+      "reaccionPase": 0.25,
+      "lejosDelPuesto": 2.0,
+      "recogida": 8.0,
+      "colchon": 2.0,
+      "colchonPoseedor": 1.5,
+      "reaccionPerdida": 0.6,
+      "solo": {
+        "_nota": "Solo ante el portero: mientras ningún defensor de campo esté más cerca de la portería que el que lleva el balón, sigue el contraataque; puede nadar hasta 'cerca' m de la portería, donde frena; la IA nada hasta ahí antes de tirar.",
+        "cerca": 2.4
+      },
+      "margenMedio": 1.5,
+      "segundosSinVentaja": 1.5
+    },
+    "saque": {
+      "preparacion": 0.9,
+      "plazo": 3,
+      "iaEspera": {
+        "min": 0.4,
+        "max": 1.1
+      }
+    },
+    "gol": {
+      "celebracion": 2.6
+    },
+    "periodo": {
+      "descanso": 3.5,
+      "mitad": 6
+    },
+    "portero": {
+      "espera": {
+        "min": 0.6,
+        "max": 1.2
+      },
+      "riesgoMax": 0.2,
+      "esperaHumano": 1.6
+    },
+    "ia": {
+      "_cerebro": "Rasgo Cerebro (GDD §11.4): con él en el balón, la IA decide con 'cerebro' veces el ruido normal (elige mejor).",
+      "cerebro": 0.5,
+      "circulacion": {
+        "min": 0.8,
+        "max": 2.0
+      },
+      "umbralTiro": 0.23,
+      "umbralTiroFinal": 0.1,
+      "relojFinal": 4,
+      "probEntrada": 0.35,
+      "riesgoMax": 0.2,
+      "transicion": {
+        "avanceMin": 2.0,
+        "riesgoMax": 0.08,
+        "distanciaTiro": 6.5,
+        "presionMax": 0.5,
+        "umbralTiro": 1.0
+      },
+      "carga": {
+        "error": {
+          "min": 0.03,
+          "max": 0.09
+        }
+      },
+      "modos": {
+        "directo": 0.75,
+        "bote": 0.2,
+        "vaselina": 0.05
+      },
+      "muestrasTiro": 8,
+      "dificultad": {
+        "facil": {
+          "reaccion": 0.35,
+          "ruido": 0.25,
+          "errorCarga": 1.5
+        },
+        "normal": {
+          "reaccion": 0.15,
+          "ruido": 0.12,
+          "errorCarga": 1
+        },
+        "dificil": {
+          "reaccion": 0.05,
+          "ruido": 0.05,
+          "errorCarga": 0.75
+        }
+      },
+      "estilos": {
+        "equilibrado": {
+          "circulacion": 1,
+          "umbralTiro": 1,
+          "entrada": 1
+        },
+        "rapido": {
+          "circulacion": 0.75,
+          "umbralTiro": 1,
+          "entrada": 1.3
+        },
+        "lanzadores": {
+          "circulacion": 0.9,
+          "umbralTiro": 0.8,
+          "entrada": 0.8
+        },
+        "defensivo": {
+          "circulacion": 1.15,
+          "umbralTiro": 1.1,
+          "entrada": 0.9
+        },
+        "fisico": {
+          "circulacion": 1,
+          "umbralTiro": 1,
+          "entrada": 1
+        },
+        "estrellas": {
+          "circulacion": 0.95,
+          "umbralTiro": 0.9,
+          "entrada": 1.1
+        }
+      },
+      "pesoRiesgo": 2.0,
+      "umbralTiroDirecto": 0.3
+    },
+    "defensa": {
+      "cambioCono": 70,
+      "empujon": 1.4,
+      "aceleron": {
+        "factor": 1.25,
+        "duracion": 0.6,
+        "enfriamiento": 1.5
+      },
+      "robo": {
+        "distancia": 1.05,
+        "base": 0.1,
+        "escala": 0.6,
+        "pendiente": 3,
+        "castigo": 0.8,
+        "enfriamiento": 1.0
+      },
+      "anticipacion": {
+        "duracion": 0.7,
+        "alcance": 0.35,
+        "enfriamiento": 1.2
+      },
+      "bloqueo": {
+        "duracion": 1.0,
+        "distancia": 3
+      },
+      "contacto": {
+        "distancia": 1.3,
+        "leve": 0.6,
+        "fuerte": 0.35,
+        "segundosLeve": 0.5,
+        "segundosFuerte": 1.0,
+        "perdida": 0.12,
+        "presion": 0.3,
+        "toqueMs": 200
+      },
+      "cierreAlBoya": {
+        "_nota": "Al formarse el ataque estático, el defensor que juega de cierre (o, si no, uno de arquetipo Defensor) se queda con el boya rival: es la ventaja en segundos de llegada que se le da para esa marca. Mientras el boya aún nada hacia su sitio, nadie que vaya más de 'margen' m por detrás de él se lo queda, y el que va por dentro (entre él y la portería) tiene 'porDentro' s de ventaja. Ese defensor le acompaña por dentro a su ritmo hasta que llega ('escolta' m por delante).",
+        "cierre": 8.0,
+        "defensor": 1.5,
+        "margen": 0.5,
+        "porDentro": 1.5,
+        "escolta": 0.9
+      }
+    },
+    "camara": {
+      "transicion": 50,
+      "adelanto": 3.2,
+      "sprint": 42
+    },
+    "suelto": {
+      "atacantes": 2
+    },
+    "faltas": {
+      "_nota": "Contactos que provoca la IA (los dos equipos) y cómo se reanuda tras una falta. Tasas por segundo o por jugada; se multiplican por la Agresividad del que hace el contacto (de 'agresividad.min' con 1 a 'agresividad.max' con 10).",
+      "agresividad": {
+        "min": 0.35,
+        "max": 1.9
+      },
+      "intensidad": {
+        "base": 0.38,
+        "porAgresividad": 0.45,
+        "ruido": 0.1
+      },
+      "boyaPase": 0.28,
+      "boyaGiro": 0.3,
+      "entrada": 0.35,
+      "poseedorPorSegundo": 0.1,
+      "tacticaPorSegundo": 0.4,
+      "tiro": 0.12,
+      "empujonBoya": 0.1,
+      "areaGolSegundos": 1.0,
+      "preparacion": {
+        "ordinaria": 0.55,
+        "exclusion": 1.3,
+        "penalti": 1.6
+      },
+      "humano": {
+        "toque": 0.25,
+        "toquePorAgresividad": 0.2,
+        "fuerte": 0.5,
+        "fuertePorSegundo": 0.35,
+        "fuertePorAgresividad": 0.15,
+        "revision": 0.45
+      },
+      "areaGolMargen": 0.15,
+      "areaGolSalida": 2.4,
+      "ataque": {
+        "_nota": "Faltas en ataque: el que recibe o aguanta el balón se impulsa en su defensor. 'recibir' es la probabilidad por recepción con un defensor encima (por la Agresividad); el boya la multiplica por 'boya'.",
+        "recibir": 0.02,
+        "boya": 2.5,
+        "poseedorPorSegundo": 0.008
+      },
+      "lenador": {
+        "_nota": "Rasgo Leñador (hoja → Rasgo): multiplica sus faltas en defensa ('faltas') y en ataque ('ataque').",
+        "faltas": 1.5,
+        "ataque": 12
+      }
+    },
+    "superioridad": {
+      "_nota": "Superioridad (6x5) e inferioridad (5x6). 'circulacion' acelera los pases de la IA y 'umbralTiro' le pide mejor ocasión antes de tirar; 'desplazamiento' mueve la zona hacia el balón; 'distanciaPresion' es a qué distancia sale el defensor más cercano al poseedor; 'presionTiro' y 'bloqueo' rebajan lo que molesta una defensa que va con uno menos.",
+      "circulacion": 0.65,
+      "umbralTiro": 1.4,
+      "desplazamiento": 0.3,
+      "distanciaPresion": 1.3,
+      "alcancePresion": 3.2,
+      "presionTiro": 0.3,
+      "bloqueo": 0.65,
+      "reentrada": {
+        "x": 0.7,
+        "y": 1.2,
+        "llegada": 1.5
+      }
+    },
+    "repeticion": {
+      "_nota": "Repetición de cada gol (pedida por Julián): segundos antes del tiro y después del gol que se repiten, velocidad (0,4 = cámara lenta), cuánto se acerca la cámara y cuántos segundos se guardan.",
+      "antes": 0.9,
+      "despues": 0.7,
+      "velocidad": 0.4,
+      "zoom": 1.25,
+      "guardar": 4
+    },
+    "energia": {
+      "_nota": "Energía (GDD §11.2), de 0 a 1, en segundos reales. Nadar por encima de 'esfuerzo.desde' de su velocidad máxima gasta 'gasto.nado' por segundo a tope (elevado a 'curva'); acelerón, entrada, lucha, tiro y contacto suman lo suyo. Si no se esfuerza, recupera 'recuperacion.agua' por segundo; en el banquillo 'banquillo'; al acabar un periodo 'descanso' y en un tiempo muerto 'tiempoMuerto' de golpe. La Resistencia multiplica el gasto (de 'gasto.max' con 1 a 'gasto.min' con 10) y la recuperación; el rasgo Diésel multiplica el gasto por 'diesel'. Por debajo de 'umbral' nada más lento (hasta 'efecto.velocidad' menos con la barra vacía) y pierde puntos de Habilidad ('efecto.habilidad'); el tiro pierde fuerza y precisión en el modelo de tiro.",
+      "esfuerzo": { "desde": 0.45, "max": 1.4 },
+      "gasto": { "nado": 0.0055, "curva": 1.2, "aceleron": 0.05, "entrada": 0.01, "lucha": 0.01, "tiro": 0.016, "contacto": 0.01 },
+      "recuperacion": { "agua": 0.0015, "banquillo": 0.016, "descanso": 0.2, "tiempoMuerto": 0.1 },
+      "resistencia": { "gasto": { "min": 0.6, "max": 1.5 }, "recuperacion": { "min": 0.7, "max": 1.35 } },
+      "diesel": 0.8,
+      "umbral": 0.5,
+      "efecto": { "velocidad": 0.35, "habilidad": 2.5 },
+      "aviso": 0.25
+    },
+    "tiempoMuerto": {
+      "_nota": "La IA pide tiempo muerto en el último periodo cuando quedan menos de 'ultimos' segundos de marcador, va empatada o perdiendo de uno o dos y tiene el balón en ataque estático (una vez por periodo).",
+      "ultimos": 90
+    },
+    "cambios": {
+      "_nota": "Cambios de la IA (GDD §11.3) en cada balón parado: saca a los que bajan de 'cansado' (los más cansados primero, como mucho 'porParada') por suplentes con al menos 'descansado', del mismo puesto si puede.",
+      "cansado": 0.35,
+      "descansado": 0.7,
+      "porParada": 2,
+      "_sugerencia": "Botón «Cambiar a los cansados» del banquillo: propone sacar a los nuestros que estén por debajo de esta energía, por los suplentes más descansados.",
+      "sugerencia": 0.5,
+      "rotulo": {
+        "_nota": "Rótulo de CAMBIOS (Julián): segundos en pantalla, 'base' más 'porCambio' por cada cambio, como mucho 'maximo'.",
+        "base": 3,
+        "porCambio": 1.1,
+        "maximo": 8
+      }
+    }
+  },
+  "arbitro": {
+    "_nota": "Árbitro (GDD §13). Probabilidad de pitar = sigmoide(logit(base) + pesos·(intensidad−0,5, Agresividad−5, −(tolerancia−5), exclusiones−5) + zona + día + jugada); luego el sesgo (+12 % contra nosotros y −8 % a favor por punto, como mucho ±0,25) y los límites. 'ruido' se escala con (10 − regularidad)/9: 'dia' se sortea una vez por partido.",
+    "clasificacion": {
+      "legalHasta": 0.3,
+      "exclusionDesde": 0.5
+    },
+    "base": {
+      "ordinaria": 0.45,
+      "exclusion": 0.6,
+      "penalti": 0.72,
+      "violenta": 0.85
+    },
+    "pesos": {
+      "intensidad": 3.0,
+      "agresividad": 0.08,
+      "tolerancia": 0.3,
+      "exclusiones": 0.22
+    },
+    "zona": {
+      "seisMetros": 0.25,
+      "contraataque": 0.35
+    },
+    "rebaja": 0.55,
+    "sesgo": {
+      "contraNosotros": 0.12,
+      "aFavor": 0.08,
+      "maximo": 0.25
+    },
+    "ruido": {
+      "dia": 0.6,
+      "jugada": 0.5
+    },
+    "limites": {
+      "min": 0.03,
+      "max": 0.97
+    },
+    "tarjetas": {
+      "intensidad": 0.85,
+      "base": 0.2,
+      "peso": 0.3,
+      "porIntensidad": 4,
+      "avisoEquipoTrasExclusiones": 4
+    }
+  },
+  "tutorial": {
+    "_nota": "Aprende a jugar: segundos de posesión en las lecciones de ataque (largos: sin prisa), metros que hay que nadar con el balón, cuánto hay que mantener el pad para que cuente como «apuntar», segundos del «¡Bien hecho!» antes del reto siguiente y antes de la pantalla de lección superada, y metros de piscina que la cámara deja libres arriba en el ataque para la tarjeta del entrenador.",
+    "posesion": 120,
+    "nadarMetros": 4,
+    "apuntarSegundos": 0.35,
+    "pausaReto": 1.5,
+    "pausaLeccion": 2.2,
+    "margenCamara": 2.8
+  }
+}
