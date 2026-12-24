@@ -17,10 +17,16 @@ const SHOOT_HINT: Record<InputDevice, string> = {
   keyboard: 'Mantén K (o X) para cargar y suelta en la zona verde. Flechas: ↑ ↓ palo, → bote, ← vaselina.',
   gamepad: 'Mantén A / ✕ para cargar y suelta en la zona verde. Stick: ↑ ↓ palo, → bote, ← vaselina.',
 };
+/** Penalties are seen from behind the shooter: the posts are left and right. */
+const PENALTY_HINT: Record<InputDevice, string> = {
+  touch: 'Mantén TIRO para cargar y suelta en la zona verde. Con el pad: ← → palo, ↑ bote, ↓ vaselina.',
+  keyboard: 'Mantén K (o X) para cargar y suelta en la zona verde. Flechas: ← → palo, ↑ bote, ↓ vaselina.',
+  gamepad: 'Mantén A / ✕ para cargar y suelta en la zona verde. Stick: ← → palo, ↑ bote, ↓ vaselina.',
+};
 const KEEP_HINT: Record<InputDevice, string> = {
-  touch: 'Fíjate en sus hombros y, cuando tire, pad ↑ o ↓ para lanzarte.',
-  keyboard: 'Fíjate en sus hombros y, cuando tire, flecha ↑ o ↓ para lanzarte.',
-  gamepad: 'Fíjate en sus hombros y, cuando tire, stick ↑ o ↓ para lanzarte.',
+  touch: 'Fíjate en sus hombros y, cuando tire, pad ← o → para lanzarte.',
+  keyboard: 'Fíjate en sus hombros y, cuando tire, flecha ← o → para lanzarte.',
+  gamepad: 'Fíjate en sus hombros y, cuando tire, stick ← o → para lanzarte.',
 };
 
 function Marks({ team, total }: { team: HudTeam; total: number }) {
@@ -91,7 +97,7 @@ function TurnCard() {
           {role === 'shooter' ? 'contra' : 'tira'} el Nº {rival?.number} {rival?.nickname}
         </span>
       </div>
-      <p class="turn__hint">{aim !== '' ? aim : role === 'shooter' ? SHOOT_HINT[device] : KEEP_HINT[device]}</p>
+      <p class="turn__hint">{aim !== '' ? aim : role === 'shooter' ? PENALTY_HINT[device] : KEEP_HINT[device]}</p>
       {timeLeft !== null && role === 'shooter' && timeLeft <= 5 && <span class="turn__clock">{timeLeft}</span>}
     </div>
   );
@@ -108,14 +114,14 @@ const PAD_LABEL: Record<string, Record<InputDevice, string>> = {
     gamepad: '🛡 Toque: cambiar · mantén: nadar · X/□: robar · A/✕: agarrar',
   },
   shoot: {
-    touch: '¡PENALTI! Mantén TIRO para cargar · pad: apuntar',
-    keyboard: '¡PENALTI! Mantén K para cargar · flechas: apuntar',
-    gamepad: '¡PENALTI! Mantén A/✕ para cargar · stick: apuntar',
+    touch: '¡PENALTI! Mantén TIRO para cargar · pad ← →: palo',
+    keyboard: '¡PENALTI! Mantén K para cargar · ← →: palo',
+    gamepad: '¡PENALTI! Mantén A/✕ para cargar · stick ← →: palo',
   },
   save: {
-    touch: '¡PENALTI! Pad ↑ o ↓ para estirarte cuando tire',
-    keyboard: '¡PENALTI! ↑ o ↓ para estirarte cuando tire',
-    gamepad: '¡PENALTI! Stick ↑ o ↓ para estirarte cuando tire',
+    touch: '¡PENALTI! Pad ← o → para estirarte cuando tire',
+    keyboard: '¡PENALTI! ← o → para estirarte cuando tire',
+    gamepad: '¡PENALTI! Stick ← o → para estirarte cuando tire',
   },
 };
 

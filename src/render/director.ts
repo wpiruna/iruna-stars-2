@@ -2,7 +2,7 @@
 import type { Field, Goal } from '../sim/field';
 import type { Match } from '../sim/match/match';
 import { BEHIND_GOAL } from './arena';
-import { COS, DISTANCE, type Camera, type Framing } from './camera';
+import { CLOSE, COS, DISTANCE, type Camera, type Framing } from './camera';
 
 interface Point {
   x: number;
@@ -31,11 +31,11 @@ function keepBall(camera: Camera, f: Framing, ball: Point): Framing {
 export function frameAttack(camera: Camera, field: Field, goal: Goal, ball: Point, snap: boolean, headroom = 0): void {
   const near = goal.x - goal.facing * 8.8;
   const far = goal.x + goal.facing * (BEHIND_GOAL - 0.4);
-  const f = camera.fit(Math.min(near, far), Math.max(near, far), 3.3 - headroom, 16.4, 74);
+  const f = camera.fit(Math.min(near, far), Math.max(near, far), 2.3 - headroom, 16.4, 74);
   // Centred on the arc, leaning a little towards the ball like a camera operator. On wide screens
   // that shows the end wall behind the goal: better than empty water behind the attack.
   f.x = goal.x - goal.facing * 4.4 + (Math.min(field.length, Math.max(0, ball.x)) - (goal.x - goal.facing * 5)) * 0.12;
-  f.y += (ball.y - field.width / 2) * 0.05;
+  f.y += (ball.y - field.width / 2) * 0.03;
   camera.frame(keepBall(camera, f, ball), snap);
 }
 
@@ -58,6 +58,20 @@ export function frameGoal(camera: Camera, field: Field, goal: Goal, metres: numb
   camera.frame(keepInside(camera, camera.fit(Math.min(near, far), Math.max(near, far), minY, maxY, maxPpm), field, 2.6), snap);
 }
 
+/**
+ * From behind the shooter, looking at the goal: `back` metres of water behind him, and the crowd
+ * at the end over the keeper. `top`: pixels to leave free up there. For the penalties and the second angle of the replays.
+ */
+export function frameBehind(camera: Camera, goal: Goal, from: Point, back: number, snap: boolean, maxPpm = 132, top?: number): void {
+  const f = goal.facing;
+  const near = Math.max(5.6, (goal.x - from.x) * f + back);
+  // Between the goal and him: both have to be seen when he shoots from a side.
+  const lean = (from.y - goal.y) * 0.45;
+  const side = (goal.y + lean) * f;
+  const half = Math.max(3.3, Math.abs(from.y - goal.y) * 0.55 + 2.4);
+  camera.frame(camera.fitFrom((f * Math.PI) / 2, CLOSE, side - half, side + half, -goal.x * f - 2.2, -goal.x * f + near, maxPpm, 1.7, top), snap);
+}
+
 /** Goal replay: close, between the ball and the goal it goes into. */
 export function frameReplay(camera: Camera, field: Field, goal: Goal, ball: Point, zoom: number, snap: boolean): void {
   // At least 9 m of pool in view, so a penalty is not too tight.
@@ -69,11 +83,41 @@ export function frameReplay(camera: Camera, field: Field, goal: Goal, ball: Poin
   camera.frame(keepInside(camera, { x, y: f.y, ppm: f.ppm * zoom }, field, 2.6), snap);
 }
 
+/**
+ * A shot with nobody in the way: a little closer, on him and the goal. The pad only picks the post
+ * by then, so nothing he needs is left out.
+ */
+function frameShot(camera: Camera, field: Field, goal: Goal, from: Point): void {
+  const back = goal.x - goal.facing * (Math.abs(goal.x - from.x) + 2.6);
+  const far = goal.x + goal.facing * (BEHIND_GOAL - 0.4);
+  const wide = camera.fit(0, 10.7, 2.3, 16.4, 74).ppm;
+  const f = camera.fit(Math.min(back, far), Math.max(back, far), Math.min(from.y, goal.y) - 2.6, Math.max(from.y, goal.y) + 2.6, wide * 1.22);
+  camera.frame(keepInside(camera, f, field, 2.6));
+}
+
+/** Nobody of the other team within reach of the shooter: the shot is his. */
+function alone(m: Match): Point | null {
+  const c = m.charging;
+  if (!c) return null;
+  const s = c.shooter;
+  const goal = m.goalOf(s.team);
+  if (Math.abs(goal.x - s.pos.x) > 7.5) return null;
+  for (const o of m.inPlay((1 - s.team) as 0 | 1)) if (Math.hypot(o.pos.x - s.pos.x, o.pos.y - s.pos.y) < 1.5) return null;
+  return s.pos;
+}
+
 /** A match: the whole pool for the sprint, the ball on the break, the attack when it is set. */
 export function frameMatch(camera: Camera, m: Match, snap: boolean, headroom = 0): void {
   const field = m.setup.field;
   const ball = m.ball.pos;
   const att = m.attackingSide;
+  if (headroom === 0 && (m.phase === 'positional' || m.phase === 'transition')) {
+    const shooter = alone(m);
+    if (shooter && m.charging) {
+      frameShot(camera, field, m.goalOf(m.charging.shooter.team), shooter);
+      return;
+    }
+  }
   switch (m.phase) {
     case 'positional':
       if (att) frameAttack(camera, field, att.attacks, ball, snap, headroom);
@@ -84,11 +128,14 @@ export function frameMatch(camera: Camera, m: Match, snap: boolean, headroom = 0
         return;
       }
       break;
-    case 'penalty':
-      // The shooter on the 5 m and the goal.
-      frameGoal(camera, field, m.goalOf(m.penalty?.side ?? m.possession ?? 0), 8, 5, 15, snap);
+    case 'penalty': {
+      const goal = m.goalOf(m.penalty?.side ?? m.possession ?? 0);
+      frameBehind(camera, goal, { x: goal.x - goal.facing * field.fiveMetres, y: goal.y }, 1.1, snap);
       return;
+    }
     case 'goal':
+      // A penalty scored is enjoyed from where it was taken.
+      if (!camera.fromStand && !snap) return;
       frameGoal(camera, field, m.goalOf(m.lastScorer?.team ?? 0), 8, 4.5, 15.5, snap);
       return;
     case 'swimOffReady':

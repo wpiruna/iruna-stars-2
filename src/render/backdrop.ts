@@ -12,6 +12,7 @@ import { pickKeeper } from '../sim/duel/shootout';
 import { fieldFromRules } from '../sim/field';
 import { Match } from '../sim/match/match';
 import { flatLens } from '../sim/view';
+import { matchDeck } from './deck';
 import { frameMatch } from './director';
 import { PlayView } from './playview';
 import type { QualityProfile } from './quality';
@@ -79,6 +80,7 @@ export class Backdrop {
       capColors: { 0: 'white', 1: 'blue' },
       crowd: true,
       club: data.club.name,
+      deck: matchDeck(this.match, { referee: data.referees[this.rival % Math.max(1, data.referees.length)]?.id ?? 'neutral', president: data.president, rival: rival.id, capColors: { 0: 'white', 1: 'blue' } }),
     });
     // Only the play: no names, arrows or captions behind the menus.
     this.play.setReplay(true);

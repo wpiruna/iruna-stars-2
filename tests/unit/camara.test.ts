@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { Camera, PITCH } from '../../src/render/camera';
-import { frameAttack, frameBreak, frameGoal, framePool } from '../../src/render/director';
+import { frameAttack, frameBehind, frameBreak, frameGoal, framePool } from '../../src/render/director';
 import { chooseDriver, choosePass, type PassWorld } from '../../src/sim/attack/passing';
 import type { Slot } from '../../src/sim/attack/types';
+import { aimFromPad } from '../../src/sim/duel/duel';
 import { attacker, field, makeDrill, T } from './escena';
 
 const SCREENS = [
@@ -28,7 +29,7 @@ describe('cámara de la grada', () => {
     const c = camera();
     frameAttack(c, field, field.goalRight, { x: 18, y: 8 }, true);
     for (const [x, y] of [[16, 2], [25, 10], [20, 17], [12.5, 10]] as const) {
-      const p = c.unproject(c.projectX(x, y), c.projectY(y));
+      const p = c.unproject(c.projectX(x, y), c.projectY(x, y));
       expect(p.x).toBeCloseTo(x, 4);
       expect(p.y).toBeCloseTo(y, 4);
     }
@@ -54,10 +55,71 @@ describe('cámara de la grada', () => {
   });
 });
 
+describe('detrás del lanzador', () => {
+  const behind = (goal: typeof field.goalRight, w = 1280, h = 720): Camera => {
+    const c = camera(w, h);
+    frameBehind(c, goal, { x: goal.x - goal.facing * 5, y: goal.y }, 1.1, true);
+    return c;
+  };
+
+  it('la portería queda arriba, el lanzador abajo y los dos palos a los lados, en las dos porterías', () => {
+    for (const goal of [field.goalRight, field.goalLeft]) {
+      for (const [w, h] of SCREENS) {
+        const c = behind(goal, w, h);
+        const shooter = c.project(goal.x - goal.facing * 5, goal.y, 0, { x: 0, y: 0, k: 1 });
+        const posts = [-1, 1].map((s) => c.project(goal.x, goal.y + s * goal.halfWidth, 0, { x: 0, y: 0, k: 1 }));
+        expect(shooter.x).toBeCloseTo(c.width / 2, 3);
+        for (const p of posts) {
+          expect(p.y).toBeLessThan(shooter.y - 150);
+          expect(p.y).toBeGreaterThan(90);
+        }
+        expect(shooter.y).toBeLessThan(c.height - 40);
+        expect((posts[0]?.x ?? 0) < c.width / 2).toBe(goal.facing === 1);
+      }
+    }
+  });
+
+  it('va y vuelve, y ↗ en el pad sigue siendo ↗ en la pantalla', () => {
+    for (const goal of [field.goalRight, field.goalLeft]) {
+      const c = behind(goal);
+      for (const [d, y] of [[1, 6], [5, 10], [7, 13]] as const) {
+        const at = { x: goal.x - goal.facing * d, y };
+        const back = c.unproject(c.projectX(at.x, at.y), c.projectY(at.x, at.y));
+        expect(back.x).toBeCloseTo(at.x, 4);
+        expect(back.y).toBeCloseTo(at.y, 4);
+        for (let k = 0; k < 8; k++) {
+          const pad = { x: Math.cos((k * Math.PI) / 4), y: Math.sin((k * Math.PI) / 4) };
+          const w = c.toWorld(at, pad.x, pad.y);
+          expect(angle(pad, c.toScreen(at, { x: at.x + w.x * 0.02, y: at.y + w.y * 0.02 }))).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
+  it('en el penalti ← y → eligen el palo que se ve a ese lado, ↑ bota y ↓ es vaselina', () => {
+    for (const goal of [field.goalRight, field.goalLeft]) {
+      const c = behind(goal);
+      const aim = (x: number, y: number) => aimFromPad(c.padInPool(x, y), goal);
+      for (const way of [-1, 1]) {
+        const { side } = aim(way, 0);
+        const post = c.projectX(goal.x, goal.y + side * goal.halfWidth);
+        expect(Math.sign(post - c.width / 2)).toBe(way);
+      }
+      expect(aim(0, -1)).toEqual({ side: 0, mode: 'skip' });
+      expect(aim(0, 1)).toEqual({ side: 0, mode: 'lob' });
+      expect(aim(0, 0)).toEqual({ side: 0, mode: 'direct' });
+    }
+    // From the stand the pad is left as it is.
+    const stand = camera();
+    frameAttack(stand, field, field.goalRight, field.goalRight, true);
+    expect(stand.padInPool(0.3, -0.8)).toEqual({ x: 0.3, y: -0.8 });
+  });
+});
+
 describe('planos', () => {
   const inside = (c: Camera, x: number, y: number, z = 0): boolean => {
     const sx = c.projectX(x, y, z);
-    const sy = c.projectY(y, z);
+    const sy = c.projectY(x, y, z);
     return sx > 0 && sx < c.width && sy > 0 && sy < c.height;
   };
 
@@ -71,7 +133,7 @@ describe('planos', () => {
             expect(inside(c, goal.x - goal.facing * distance, y, y < 10 ? 1.2 : 0), `${w}×${h} a ${distance} m, y ${y}`).toBe(true);
           }
           // Heads of the far side clear of the scoreboard.
-          expect(c.projectY(3.4, 1)).toBeGreaterThan(64);
+          expect(c.projectY(goal.x, 3.4, 1)).toBeGreaterThan(64);
         }
       }
     }

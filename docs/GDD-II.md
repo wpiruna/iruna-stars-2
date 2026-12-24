@@ -16,8 +16,8 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 | Fase | Qué trae | Estado |
 |---|---|---|
 | E0 | Tres muestras de aspecto | Aprobada: **cómic** |
-| E1 | El partido desde la grada: todo lo del I, con la vista nueva | Pendiente de la prueba de Julián |
-| E2 | Ambiente y cuerpos vivos: rasgos de cada uno, gestos que faltan, árbitro andando por el borde, banquillo, Emilio de pie, cámaras de penalti y repetición, portada nueva | |
+| E1 | El partido desde la grada: todo lo del I, con la vista nueva | Aprobada |
+| E2 | Ambiente y cuerpos vivos: rasgos de cada uno, gestos que faltan, árbitro andando por el borde, banquillo, Emilio de pie, cámaras de penalti y repetición, portada nueva | En curso |
 | E3 | Atacar: amagos, tiros de primeras, tiros según el puesto, duelo del boya | |
 | E4 | Defender, rivales y tácticas | |
 | E5 | Copa de Euskal Herria | |

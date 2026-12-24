@@ -4,6 +4,7 @@ import { Animator, FRAMES, type AnimInput, type Drawing, type Move } from '../..
 
 const DT = 1 / 60;
 const base: AnimInput = {
+  yaw: 0,
   facing: 0, vx: 0, vy: 0, rise: 0, armUp: 0, struggle: 0, leftHanded: false, holding: false, incoming: Infinity,
   rivalNear: Infinity, rivalAngle: 0, defending: false, cheering: false, keeper: null,
 };
@@ -22,8 +23,8 @@ describe('gestos de los jugadores', () => {
     const states: Partial<AnimInput>[] = [
       {}, { vx: 1.6 }, { vx: -1.2, vy: 1 }, { vx: 1.5, holding: true }, { holding: true }, { holding: true, rise: 0.4 }, { holding: true, rise: 1 },
       { armUp: 0.5 }, { armUp: 1 }, { struggle: 1 }, { cheering: true }, { defending: true, rivalNear: 0.9, rivalAngle: 2 }, { incoming: 0.2 }, { incoming: 0.02 },
-      { keeper: { stretch: 0, way: 0, facing: 1 } }, { keeper: { stretch: 0.5, way: 1, facing: 1 } }, { keeper: { stretch: 0.5, way: -1, facing: 1 } },
-      { keeper: { stretch: 0.5, way: 1, facing: -1 } }, { keeper: { stretch: 0, way: 0, facing: -1 }, holding: true },
+      { keeper: { stretch: 0, way: 0, facing: 1, hands: 0.7 } }, { keeper: { stretch: 0.5, way: 1, facing: 1, hands: 0.7 } }, { keeper: { stretch: 0.5, way: -1, facing: 1, hands: 0.1 } },
+      { keeper: { stretch: 0.5, way: 1, facing: -1, hands: 0.1 } }, { keeper: { stretch: 0, way: 0, facing: -1, hands: 0.7 }, holding: true },
     ];
     const missing = new Set<string>();
     for (const state of states) {
@@ -32,7 +33,12 @@ describe('gestos de los jugadores', () => {
           for (const kind of [null, 'pass', 'shoot'] as const) {
             const a = new Animator(k / 16);
             if (kind && !state.keeper) a.release(kind);
-            for (const d of play(a, { ...state, leftHanded, facing: (k * Math.PI) / 8 }, 1.2)) if (!(key(d) in drawings)) missing.add(key(d));
+            else if (state.keeper && kind === 'pass') a.leap();
+            else if (kind === null) a.react(leftHanded ? 'fist' : 'protest', 0.8);
+            if (k % 3 === 0) a.spin(1);
+            // From the stand and from behind the shooter, at both ends.
+            const yaw = [0, Math.PI / 2, -Math.PI / 2][k % 3] as number;
+            for (const d of play(a, { ...state, leftHanded, yaw, facing: (k * Math.PI) / 8 }, 1.2)) if (!(key(d) in drawings)) missing.add(key(d));
           }
         }
       }
@@ -89,14 +95,45 @@ describe('gestos de los jugadores', () => {
     for (const facing of [1, -1] as const) {
       for (const way of [1, -1] as const) {
         const a = new Animator();
-        const dive = play(a, { facing: facing === 1 ? Math.PI : 0, keeper: { stretch: 0.6, way, facing } }, 0.9);
+        const dive = play(a, { facing: facing === 1 ? Math.PI : 0, keeper: { stretch: 0.6, way, facing, hands: 0.7 } }, 0.9);
         expect(dive.every((d) => d.move === 'dive')).toBe(true);
         // Facing the pool from the right goal his left hand is on the near side (+y).
         const left = facing === 1 ? way === 1 : way === -1;
         expect(dive[0]?.mirror).toBe(!left);
-        expect(last(play(a, { facing: facing === 1 ? Math.PI : 0, keeper: { stretch: 0.6, way: 0, facing } }, 0.5)).move).toBe('keeper');
+        expect(last(play(a, { facing: facing === 1 ? Math.PI : 0, keeper: { stretch: 0.6, way: 0, facing, hands: 0.7 } }, 0.5)).move).toBe('keeper');
       }
     }
+  });
+
+  it('desde detrás del lanzador se ve la cara del portero y la espalda de quien tira', () => {
+    const yaw = Math.PI / 2;
+    const keeper = last(play(new Animator(), { yaw, facing: Math.PI, keeper: { stretch: 0, way: 0, facing: 1, hands: 0.7 } }, 0.2));
+    expect([keeper.move, keeper.dir]).toEqual(['keeper', 0]);
+    expect(last(play(new Animator(), { yaw, holding: true, rise: 1 }, 0.2)).dir).toBe(4);
+    // To the near post of the stand (+y) is to the right of the screen: his left, seen from the front.
+    const dive = last(play(new Animator(), { yaw, facing: Math.PI, keeper: { stretch: 0.6, way: 1, facing: 1, hands: 0.7 } }, 0.2));
+    expect([dive.move, dive.dir, dive.mirror]).toEqual(['dive', 0, false]);
+  });
+
+  it('cada tiro tiene su estirada: raso, por alto y al cuerpo', () => {
+    const keeper = (hands: number) => ({ facing: Math.PI, keeper: { stretch: 0.6, way: 1, facing: 1 as const, hands } });
+    expect(last(play(new Animator(), keeper(0.12), 0.2)).move).toBe('low');
+    expect(last(play(new Animator(), keeper(0.7), 0.2)).move).toBe('dive');
+    const a = new Animator();
+    a.leap();
+    expect(last(play(a, { facing: Math.PI, keeper: { stretch: 0, way: 0, facing: 1, hands: 0.8 } }, 0.3)).move).toBe('save');
+  });
+
+  it('protesta la falta, el goleador saca el puño y el boya da la vuelta entera', () => {
+    const a = new Animator();
+    a.react('protest', 1);
+    expect(last(play(a, {}, 0.5)).move).toBe('protest');
+    expect(last(play(a, {}, 0.8)).move).toBe('float');
+    a.react('fist', 1);
+    expect(last(play(a, { cheering: true }, 0.5)).move).toBe('fist');
+    const b = new Animator();
+    b.spin(1);
+    expect(new Set(play(b, { holding: true }, 0.5).map((d) => d.dir)).size).toBe(8);
   });
 
   it('levanta las manos justo antes de que llegue el pase', () => {

@@ -199,6 +199,7 @@ function mergeTeam(
     }
     if (sheet.tiroEspecial) player.tiroEspecial = sheet.tiroEspecial;
     if (sheet.celebracion) player.celebracion = sheet.celebracion;
+    if (sheet.aspecto) player.aspecto = sheet.aspecto;
     if (empty > 0) {
       player.barrasVacias = empty;
       emptyBars += empty;

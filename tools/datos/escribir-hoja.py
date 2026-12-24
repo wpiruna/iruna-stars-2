@@ -1,8 +1,9 @@
 """Writes the bars Julián marked into datos/plantilla.ods, cell by cell, keeping styles and dropdowns.
 
 Usage: python3 -I tools/datos/escribir-hoja.py <sheet.ods> <values.json> <out.ods>  (write to a copy, check, then replace)
-values.json: {"<dorsal>": {"velocidad": 7, "rasgo": "Leñador", ...}, ...}  (only the cells to write;
-numbers 1-10 for the bars, text for the Rasgo column)
+values.json: {"<dorsal>": {"velocidad": 7, "rasgo": "Leñador", "piel": "Clara", ...}, ...}  (only the cells to
+write; numbers 1-10 for the bars, text for Rasgo and for the five columns of how he looks, which are added
+after the last one, with their dropdowns, the first time they are needed)
 """
 import json, re, sys, unicodedata, zipfile
 
@@ -16,7 +17,12 @@ def norm(s):
 KEYS = {'velocidad': 'velocidad', 'resistencia': 'resistencia', 'potencia': 'potencia', 'precision': 'precision', 'pase': 'pase',
         'habilidad': 'habilidad', 'defensa': 'defensa', 'agresividad': 'agresividad', 'reflejos': 'reflejos',
         'colocacion': 'colocacion', 'salida': 'salida', 'rasgo': 'rasgo'}
-TEXT_KEYS = {'rasgo'}
+LOOKS = {'barba': ('Barba', ['Sin barba', 'De tres días', 'Con barba']),
+         'color': ('Color de barba', ['Negra', 'Castaña', 'Rubia', 'Pelirroja', 'Canosa']),
+         'piel': ('Piel', ['Muy clara', 'Clara', 'Media', 'Morena', 'Oscura']),
+         'complexion': ('Complexión', ['Delgado', 'Normal', 'Fuerte', 'Corpulento']),
+         'altura': ('Altura', ['Bajo', 'Normal', 'Alto', 'Muy alto'])}
+TEXT_KEYS = {'rasgo', *LOOKS}
 CELL = re.compile(r'<table:(covered-)?table-cell\b([^>]*?)(/>|>(.*?)</table:(?:covered-)?table-cell>)', re.S)
 
 def cells_of(row):
@@ -68,15 +74,39 @@ assert not missing, f'faltan columnas: {missing}'
 
 written = {}
 new_table = table
+
+# The columns of how he looks: right after the last one with a title, taking their place from the empty tail.
+norm_looks = {norm(title): k for k, (title, _) in LOOKS.items()}
+for i, (attrs, inner, covered) in enumerate(header):
+    if norm(text(inner)) in norm_looks: col[norm_looks[norm(text(inner))]] = i
+add = [k for k in LOOKS if k not in col and any(k in v for v in values.values())]
+end_of_header = max(i for i, (_, inner, _) in enumerate(header) if text(inner)) + 1
+style = re.search(r'table:style-name="[^"]*"', header[end_of_header - 1][0]).group(0)
+for n, k in enumerate(add): col[k] = end_of_header + n
+def widen(cells, make):
+    """Puts the new cells before the empty tail of a row (whatever it repeats, it gives up as many)."""
+    while len(cells) < end_of_header: cells.append(('', None, False))
+    for n, k in enumerate(add): cells.insert(end_of_header + n, make(k))
+    attrs, inner, covered = cells[-1]
+    rep = re.search(r'table:number-columns-repeated="(\d+)"', attrs)
+    if rep: cells[-1] = (attrs.replace(rep.group(0), f'table:number-columns-repeated="{int(rep.group(1)) - len(add)}"'), inner, covered)
+    return cells
+
+def row_xml(row, cells):
+    return re.match(r'<table:table-row\b[^>]*>', row).group(0) + ''.join(cell_xml(*c) for c in cells) + '</table:table-row>'
+
 for m in reversed(rows[1:]):
     row = m.group(0)
     cells = cells_of(row)
     if len(cells) <= col['dorsal']: continue
+    if add: cells = widen(cells, lambda k: (f' table:content-validation-name="aspecto-{k}"', None, False))
     try:
         dorsal = int(float(text(cells[col['dorsal']][1])))
     except ValueError:
+        dorsal = None
+    if dorsal not in values:
+        if add: new_table = new_table[:m.start()] + row_xml(row, cells) + new_table[m.end():]
         continue
-    if dorsal not in values: continue
     for key, value in values[dorsal].items():
         if key not in col: continue
         attrs, inner, covered = cells[col[key]]
@@ -87,11 +117,17 @@ for m in reversed(rows[1:]):
             if not isinstance(value, int) or not 1 <= value <= 10: continue
             cells[col[key]] = number_cell(attrs, value)
         written.setdefault(dorsal, {})[key] = value
-    open_tag = re.match(r'<table:table-row\b[^>]*>', row).group(0)
-    new_row = open_tag + ''.join(cell_xml(*c) for c in cells) + '</table:table-row>'
-    new_table = new_table[:m.start()] + new_row + new_table[m.end():]
+    new_table = new_table[:m.start()] + row_xml(row, cells) + new_table[m.end():]
+
+if add:
+    head = widen(cells_of(rows[0].group(0)), lambda k: (f' {style} office:value-type="string" calcext:value-type="string"', f'<text:p>{LOOKS[k][0]}</text:p>', False))
+    new_table = new_table[:rows[0].start()] + row_xml(rows[0].group(0), head) + new_table[rows[0].end():]
 
 content = content[:start] + new_table + content[end:]
+if add:
+    lists = ''.join('<table:content-validation table:name="aspecto-%s" table:condition="of:cell-content-is-in-list(%s)" table:allow-empty-cell="true" '
+                    'table:display-list="unsorted" table:base-cell-address="Jugadores.A2"/>' % (k, ';'.join(f'&quot;{o}&quot;' for o in LOOKS[k][1])) for k in add)
+    content = content.replace('</table:content-validations>', lists + '</table:content-validations>', 1)
 with zipfile.ZipFile(out, 'w') as z:
     for info, data in items:
         if info.filename == 'content.xml': data = content.encode('utf-8')

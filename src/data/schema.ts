@@ -23,6 +23,13 @@ export const STYLES = ['equilibrado', 'defensivo', 'rapido', 'lanzadores', 'fisi
 export const SPECIAL_SHOT_TYPES = ['potencia', 'vaselina', 'bote', 'rosca'] as const;
 export const CELEBRATIONS = ['puno_arriba', 'salpicar', 'senalar_banquillo', 'abrazo', 'absurda'] as const;
 export const ORIGINS = ['real', 'provisional', 'generado'] as const;
+/** How a player looks in the water (II): five columns of the sheet, all of them optional. */
+export const BEARDS = ['no', 'tres_dias', 'si'] as const;
+export const HAIR_COLORS = ['negra', 'castana', 'rubia', 'pelirroja', 'canosa'] as const;
+export const SKINS = ['muy_clara', 'clara', 'media', 'morena', 'oscura'] as const;
+export const BUILDS = ['delgado', 'normal', 'fuerte', 'corpulento'] as const;
+export const HEIGHTS = ['bajo', 'normal', 'alto', 'muy_alto'] as const;
+export const HAIRCUTS = ['calvo', 'rapado', 'corto'] as const;
 export const CARD_MODES = ['arcade', 'reglamento'] as const;
 export type CardMode = (typeof CARD_MODES)[number];
 export const STAT_KEYS = [
@@ -99,6 +106,21 @@ export const StatsSchema = z.object({
 });
 export const KeeperStatsSchema = z.object({ reflejos: bar, colocacion: bar, salida: bar });
 
+export const LooksSchema = z.object({
+  barba: z.enum(BEARDS).optional(),
+  colorBarba: z.enum(HAIR_COLORS).optional(),
+  piel: z.enum(SKINS).optional(),
+  complexion: z.enum(BUILDS).optional(),
+  altura: z.enum(HEIGHTS).optional(),
+});
+export type LooksData = z.infer<typeof LooksSchema>;
+
+/** data/gente.json: the people on the deck that are somebody in particular. */
+export const PeopleSchema = z.object({
+  emilio: LooksSchema.extend({ pelo: z.enum(HAIRCUTS).optional(), colorPelo: z.enum(HAIR_COLORS).optional() }),
+});
+export type PeopleData = z.infer<typeof PeopleSchema>;
+
 export const PlayerSchema = z.object({
   id: z.string().min(1),
   dorsal: z.number().int().min(1).max(99),
@@ -111,6 +133,7 @@ export const PlayerSchema = z.object({
   rasgo: z.enum(TRAITS).optional(),
   tiroEspecial: z.object({ nombre: z.string().min(1), tipo: z.enum(SPECIAL_SHOT_TYPES) }).optional(),
   celebracion: z.enum(CELEBRATIONS).optional(),
+  aspecto: LooksSchema.optional(),
   frases: z.array(z.string()).default([]),
   /** Image catalog keys: [main, special?]. Empty → a placeholder is drawn with code. */
   fotos: z.array(z.string()).max(2).default([]),

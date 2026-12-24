@@ -11,7 +11,8 @@ import type { Player, Referee, Team } from '../data/model';
 import type { Controller } from '../input/controller';
 import type { SaveStore } from '../persist/storage';
 import type { Camera } from '../render/camera';
-import { frameMatch, frameReplay } from '../render/director';
+import { matchDeck } from '../render/deck';
+import { frameBehind, frameMatch, frameReplay } from '../render/director';
 import { PlayView } from '../render/playview';
 import type { QualityProfile } from '../render/quality';
 import { pickLineup } from '../sim/attack/formation';
@@ -32,6 +33,8 @@ import type { DebugCall, Session } from './session';
 import { debugParam } from '../debug/config';
 
 const SLOTS: Slot[] = ['boya', 'extremoIzq', 'extremoDer', 'lateralIzq', 'lateralDer', 'cierre'];
+/** Logical pixels the goal headline takes at the top: the goal has to be seen under it. */
+const GOAL_HEAD = 170;
 const ORDINAL = ['', '1.er', '2.º', '3.er', '4.º', '5.º', '6.º'];
 const NTH = ['', '1.ª', '2.ª', '3.ª', '4.ª', '5.ª'];
 
@@ -50,6 +53,14 @@ export interface MatchOptions {
 
 const who = (s: Swimmer): string => `Nº ${s.player.number} ${s.player.nickname.toUpperCase()}`;
 
+
+interface ReplayPlan {
+  from: number;
+  to: number;
+  goal: Goal;
+  /** The shot: its frame and where it was taken from; null for an own goal (one angle is enough). */
+  shot: { frame: number; x: number; y: number } | null;
+}
 
 export interface MatchDeps {
   renderer: Renderer;
@@ -85,8 +96,12 @@ export class MatchSession implements Session {
   /** Goal replays (not in the labs): what was recorded, the frame of the last shot, the replay due. */
   private readonly replay: GoalReplay | null;
   private lastRelease = -1;
-  private replayDue: { from: number; to: number; goal: Goal } | null = null;
-  private replayGoal: Goal | null = null;
+  private lastReleaseAt = { x: 0, y: 0 };
+  private replayDue: ReplayPlan | null = null;
+  /** The goal being replayed: first from the stand, then from behind whoever scored it. */
+  private replayed: ReplayPlan | null = null;
+  private secondAngle = false;
+  private replayPace = 1;
   private skipHeld = true;
   /** The goal headline: each scorer's goals in this match, and seconds until it goes (or is gone). */
   private readonly tally = new Map<Player, number>();
@@ -189,7 +204,12 @@ export class MatchSession implements Session {
         },
       },
       (camera, snap) => this.direct(camera, snap),
-      { capColors: this.caps, crowd: !lab, club: data.club.name },
+      {
+        capColors: this.caps,
+        crowd: !lab,
+        club: data.club.name,
+        deck: matchDeck(this.match, { referee: referee?.id ?? 'neutral', president: data.president, rival: rival.id, capColors: this.caps }),
+      },
     );
     this.match.setup.lens = this.playView.camera;
     this.view = this.playView.view;
@@ -258,8 +278,10 @@ export class MatchSession implements Session {
   /** Where the camera looks: the play, or the goal being replayed. */
   private direct(camera: Camera, snap: boolean): void {
     const m = this.match;
-    if (this.replay?.playing && this.replayGoal) {
-      frameReplay(camera, m.setup.field, this.replayGoal, m.ball.pos, m.setup.match.repeticion.zoom, snap);
+    if (this.replay?.playing && this.replayed) {
+      const { goal, shot } = this.replayed;
+      if (this.secondAngle && shot) frameBehind(camera, goal, shot, 2.2, snap, 118, GOAL_HEAD);
+      else frameReplay(camera, m.setup.field, goal, m.ball.pos, m.setup.match.repeticion.zoom, snap);
       return;
     }
     frameMatch(camera, m, snap, this.headroom);
@@ -365,6 +387,7 @@ export class MatchSession implements Session {
   private emilio(text: string, whoText?: string, hint?: string): void {
     hud.set({ emilio: { id: ++this.emilioId, text, ...(whoText ? { who: whoText } : {}), ...(hint ? { hint } : {}) } });
     this.emilioTimer = 4.5;
+    this.playView.deck?.mind.shout();
   }
 
   /**
@@ -414,12 +437,15 @@ export class MatchSession implements Session {
     // A goal replay: the match waits; any button skips it.
     const pressed = input.shot || input.skill || input.touching;
     if (this.replay?.playing) {
-      if (pressed && !this.skipHeld) this.replay.stop();
+      const skipped = pressed && !this.skipHeld;
+      if (skipped) this.replay.stop();
       this.skipHeld = pressed;
-      if (!this.replay.step((event) => this.playView.onEvent(event))) this.endReplay();
+      if (!this.replay.step((event) => this.playView.onEvent(event)) && (skipped || !this.replayBehind())) this.endReplay();
       return;
     }
-    const events = this.match.step({ x: input.x, y: input.y, touching: input.touching, shot: input.shot, skill: input.skill });
+    // A penalty is seen from behind the shooter: left and right are the posts.
+    const pad = this.match.phase === 'penalty' ? this.playView.camera.padInPool(input.x, input.y) : input;
+    const events = this.match.step({ x: pad.x, y: pad.y, touching: input.touching, shot: input.shot, skill: input.skill });
     this.replay?.record(events);
     for (const event of events) this.handle(event);
     this.flushChanges();
@@ -436,13 +462,10 @@ export class MatchSession implements Session {
     const due = this.replayDue;
     if (due && this.replay && this.replay.frame >= due.to) {
       this.replayDue = null;
-      if (this.replay.start(due.from, due.to, this.match.setup.match.repeticion.velocidad)) {
-        this.replayGoal = due.goal;
-        this.skipHeld = pressed;
-        this.timeScale = this.match.setup.match.repeticion.velocidad;
-        this.slowSeconds = 0;
-        this.playView.setReplay(true);
-        this.playView.snapCamera();
+      this.replayed = due;
+      this.secondAngle = false;
+      this.skipHeld = pressed;
+      if (this.playReplay(due.from, due.to, this.match.setup.match.repeticion.velocidad)) {
         hud.set({ replay: true });
         // The headline stays up for the whole replay and goes with it.
         this.goalTimer = -1;
@@ -456,9 +479,29 @@ export class MatchSession implements Session {
     }
   }
 
+  private playReplay(from: number, to: number, speed: number): boolean {
+    if (!this.replay?.start(from, to, speed)) return false;
+    // The clock runs as always: it is the replay that goes slowly, and the drawings with it.
+    this.timeScale = 1;
+    this.replayPace = speed;
+    this.slowSeconds = 0;
+    this.playView.setReplay(true);
+    this.playView.snapCamera();
+    return true;
+  }
+
+  /** The second angle: only the shot, slower, from behind whoever took it. */
+  private replayBehind(): boolean {
+    const plan = this.replayed;
+    if (!plan?.shot || this.secondAngle) return false;
+    this.secondAngle = true;
+    const r = this.match.setup.match.repeticion;
+    return this.playReplay(plan.shot.frame - r.antesDetras * 60, plan.to - r.menosDetras * 60, r.velocidadDetras);
+  }
+
   private endReplay(): void {
     this.timeScale = 1;
-    this.replayGoal = null;
+    this.replayed = null;
     this.playView.setReplay(false);
     this.playView.snapCamera();
     hud.set({ replay: false });
@@ -524,7 +567,7 @@ export class MatchSession implements Session {
       if (this.slowSeconds <= 0) this.timeScale = 1;
     }
     const still = this.freeze > 0 || hud.get().paused;
-    this.playView.render(still ? 1 : alpha, still ? 0 : dt * this.timeScale, profile);
+    this.playView.render(still ? 1 : alpha, still ? 0 : dt * (this.replay?.playing ? this.replayPace : this.timeScale), profile);
   }
 
   debugLine(): string {
@@ -677,8 +720,14 @@ export class MatchSession implements Session {
         if (this.replay) {
           const r = m.setup.match.repeticion;
           const now = this.replay.frame;
-          const shot = this.lastRelease >= 0 && now - this.lastRelease < 3 * 60 ? this.lastRelease : now - 60;
-          this.replayDue = { from: shot - r.antes * 60, to: now + r.despues * 60, goal: m.goalOf(event.side) };
+          const fresh = this.lastRelease >= 0 && now - this.lastRelease < 3 * 60;
+          const shot = fresh ? this.lastRelease : now - 60;
+          this.replayDue = {
+            from: shot - r.antes * 60,
+            to: now + r.despues * 60,
+            goal: m.goalOf(event.side),
+            shot: fresh && this.lastShooterTeam === event.side ? { frame: shot, ...this.lastReleaseAt } : null,
+          };
         }
         // The referee gives it with a long blast, just after the ball hits the net (Julián).
         sfx.play('goalWhistle', 1, 0.3);
@@ -690,6 +739,7 @@ export class MatchSession implements Session {
         }
         sfx.crowd(ours ? 'goalUs' : 'goalThem');
         this.playView.celebrate(event.side);
+        if (event.scorer) this.playView.star(event.scorer);
         if (save.settings.vibration) vibrate(ours ? [30, 40, 60] : 40);
         break;
       }
@@ -766,6 +816,7 @@ export class MatchSession implements Session {
       case 'release':
         this.lastShooterTeam = event.who.team;
         this.lastRelease = this.replay?.frame ?? -1;
+        this.lastReleaseAt = { x: event.who.pos.x, y: event.who.pos.y };
         sfx.play('throw', event.plan.speed / 26);
         if (event.who.team === 0 && save.settings.vibration) vibrate(18);
         break;

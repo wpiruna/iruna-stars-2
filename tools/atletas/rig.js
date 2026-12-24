@@ -23,7 +23,7 @@ export async function loadSwimmer() {
   const dir = '/fuentes-3d/quaternius/extraido/';
   const loader = new GLTFLoader();
   const warn = console.error; console.error = () => {};
-  const [body, beard] = await Promise.all([loader.loadAsync(dir + 'cuerpo/Superhero_Male_FullBody.gltf'), loader.loadAsync(dir + 'pelo/Hair_Beard.gltf')]);
+  const [body, beard, buzz, parted] = await Promise.all(['cuerpo/Superhero_Male_FullBody', 'pelo/Hair_Beard', 'pelo/Hair_Buzzed', 'pelo/Hair_SimpleParted'].map((f) => loader.loadAsync(`${dir}${f}.gltf`)));
   console.error = warn;
   const group = new THREE.Group();
   const model = body.scene;
@@ -59,6 +59,8 @@ export async function loadSwimmer() {
   const head = bone('Head');
   group.add(parts.cap); parts.cap.updateMatrixWorld(true); head.attach(parts.cap);
   parts.beard = beard.scene.children[0]; group.add(parts.beard); parts.beard.updateMatrixWorld(true); head.attach(parts.beard);
+  // Hair of the people on the deck (no cap): close-cropped, and short with a parting.
+  for (const [k, g] of [['buzz', buzz], ['parted', parted]]) { const m = g.scene.children[0]; parts[k] = m; group.add(m); m.updateMatrixWorld(true); head.attach(m); }
   const crown = new THREE.Object3D(); crown.position.set(0, 1.735, -0.004); group.add(crown); crown.updateMatrixWorld(true); head.attach(crown);
 
   parts.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 28)); group.add(parts.ball);

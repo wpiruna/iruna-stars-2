@@ -12,7 +12,8 @@ import type { Controller } from '../input/controller';
 import type { SaveStore } from '../persist/storage';
 import type { Camera } from '../render/camera';
 import type { QualityProfile } from '../render/quality';
-import { frameGoal } from '../render/director';
+import { frameBehind, frameGoal } from '../render/director';
+import type { DeckCast } from '../render/deck';
 import { DuelSource } from '../render/duelsource';
 import { PlayView } from '../render/playview';
 import type { Duel, DuelEvent } from '../sim/duel/duel';
@@ -104,7 +105,7 @@ export class PlaySession {
         },
       },
       (camera, snap) => this.frameDuel(camera, snap),
-      { capColors: capsOf(deps.save.settings.cap), crowd: request.kind === 'shootout', club: data.club.name },
+      { capColors: capsOf(deps.save.settings.cap), crowd: request.kind === 'shootout', club: data.club.name, ...this.deckOf(request) },
     );
     this.view = this.playView.view;
 
@@ -143,6 +144,24 @@ export class PlaySession {
     }
   }
 
+  /** The shoot-out has its referee and both teams waiting on the benches; the lab, nobody. */
+  private deckOf(request: PlayRequest): { deck?: DeckCast } {
+    if (request.kind !== 'shootout') return {};
+    const { data, save } = this.deps;
+    const rival = data.rivals.find((team) => team.id === request.rivalId) ?? (data.rivals[0] as Team);
+    const waiting = [data.ourTeam, rival].map((team) => team.players.filter((p) => p.position !== 'goalkeeper').slice(0, 5).map((player) => ({ player }))) as [{ player: Player }[], { player: Player }[]];
+    const goal = this.field.goalRight;
+    return {
+      deck: {
+        source: { ball: this.source.ball.pos, attacking: 0, settled: true, shotClock: null, goalOf: () => goal, bench: (team) => waiting[team] },
+        referee: data.referees[0]?.id ?? 'neutral',
+        president: data.president,
+        rival: rival.id,
+        capColors: capsOf(save.settings.cap),
+      },
+    };
+  }
+
   layout(width: number, height: number): void {
     this.playView.layout(width, height);
   }
@@ -176,7 +195,8 @@ export class PlaySession {
       return;
     }
 
-    const player = { pad: { x: input.x, y: input.y }, shot: input.shot };
+    // The shoot-out is seen from behind the shooter: the pad turns with the camera.
+    const player = { pad: this.playView.camera.padInPool(input.x, input.y), shot: input.shot };
     const events = this.shootout ? this.shootout.step(player) : this.lab ? this.lab.step(player) : [];
     const duel = this.shootout ? this.shootout.duel : (this.lab?.duel ?? null);
 
@@ -248,10 +268,14 @@ export class PlaySession {
     };
   }
 
-  /** The shooter and the goal, close. */
+  /** The shoot-out from behind the shooter; the lab, from the stand, where the shots of a match are taken. */
   private frameDuel(camera: Camera, snap: boolean): void {
     const duel = this.shownDuel;
     const goal = this.field.goalRight;
+    if (this.request.kind === 'shootout') {
+      frameBehind(camera, goal, { x: goal.x - this.field.fiveMetres, y: goal.y }, 1.1, snap);
+      return;
+    }
     const position = duel?.config.position ?? { x: goal.x - this.field.fiveMetres, y: goal.y };
     const metres = Math.abs(goal.x - position.x) + 2.6;
     frameGoal(camera, this.field, goal, metres, Math.min(position.y, goal.y - 1.5) - 1.9, Math.max(position.y, goal.y + 1.5) + 1.9, snap);
@@ -266,7 +290,8 @@ export class PlaySession {
     const state = hud.get();
     let aim = '';
     if (duel.phase === 'charging' && state.role === 'shooter') {
-      const side = duel.aim.side === -1 ? 'PALO DE ARRIBA' : duel.aim.side === 1 ? 'PALO DE ABAJO' : 'AL HUECO';
+      const posts = this.shootout ? ['PALO IZQUIERDO', 'PALO DERECHO'] : ['PALO DE ARRIBA', 'PALO DE ABAJO'];
+      const side = duel.aim.side === -1 ? posts[0] : duel.aim.side === 1 ? posts[1] : 'AL HUECO';
       const mode = duel.aim.mode === 'skip' ? ' · A BOTE' : duel.aim.mode === 'lob' ? ' · VASELINA' : '';
       aim = side + mode;
       // A soft rising tick while the bar fills.

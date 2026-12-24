@@ -7,8 +7,8 @@ Léelos antes de tocar jugabilidad.
 
 Se trabaja por fases (GDD-II §2). Cada fase termina jugable, publicada y con su lista de pruebas en
 `docs/PRUEBAS/En.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
-Fase actual: **E1 (el partido desde la grada)**, hecha el 23-12-2026 y pendiente de su prueba. E0 (las tres muestras)
-aprobada ese día: Julián eligió el aspecto **cómic** y lee bien los números.
+Fase actual: **E2 (ambiente y cuerpos vivos)**, en curso. E1 aprobada el 24-12-2026 («va fluido y está bien»). E0 (las tres muestras)
+aprobada el 23-12-2026: Julián eligió el aspecto **cómic** y lee bien los números.
 
 Publicado en <https://wpiruna.github.io/iruna-stars-2/> desde el repositorio público `wpiruna/iruna-stars-2`.
 Cada push a `main` convierte los datos, pasa los tests, compila y publica (`.github/workflows/publicar.yml`).

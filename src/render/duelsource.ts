@@ -10,9 +10,10 @@ import type { Duel, DuelEvent } from '../sim/duel/duel';
 import type { Goal } from '../sim/field';
 import type { ViewSource } from './playview';
 
-function swimmer(player: Player, team: TeamSide, keeper: boolean): Swimmer {
+/** A swimmer nobody simulates: whoever makes it puts him where he has to be. */
+export function puppet(id: string, player: Player, team: TeamSide, keeper: boolean): Swimmer {
   return {
-    id: `${keeper ? 'portero' : 'lanzador'}-${team}`,
+    id,
     player,
     team,
     keeper,
@@ -65,7 +66,7 @@ export class DuelSource implements ViewSource {
     ours: { shooter: Player; keeper: Player },
     theirs: { shooter: Player; keeper: Player },
   ) {
-    this.all = [swimmer(ours.shooter, 0, false), swimmer(theirs.shooter, 1, false), swimmer(ours.keeper, 0, true), swimmer(theirs.keeper, 1, true)];
+    this.all = [puppet('lanzador-0', ours.shooter, 0, false), puppet('lanzador-1', theirs.shooter, 1, false), puppet('portero-0', ours.keeper, 0, true), puppet('portero-1', theirs.keeper, 1, true)];
     this.bodies = [2, 3].map((i) => ({ swimmer: this.all[i] as Swimmer, goal, u: 0, prevU: 0, stretch: 0, hands: 0.35, holding: false, position: { x: goal.x, y: goal.y } }));
     // The view only reads these few fields of a keeper.
     this.keepers = this.bodies as unknown as KeeperBody[];

@@ -1,94 +1,138 @@
-// Bakes every drawing of the players (comic look) into atlas pages. Runs in Chrome, driven by hornear.mjs.
-// ?solo=float/0/1,… shows a few of them instead, to judge them by eye.
+// Bakes every drawing of the players and of the people on the deck (comic look) into atlas pages.
+// Runs in Chrome, driven by hornear.mjs. ?solo=float/0/1,arbitro-pita/1/0,… shows a few of them, to judge them by eye.
 import * as THREE from 'three';
 import { loadSwimmer } from './rig.js';
 import { GESTOS } from './gestos.js';
+import { PERSONAS } from './personas.js';
 
 const q = new URLSearchParams(location.search);
-const S = Number(q.get('s') ?? 116); // pixels per metre
 const SS = 2; // supersampling
-const UNDER = 3; // the part under the water is drawn this many times smaller (it is tinted and wobbles)
-const HALF = 1.5;
+const UNDER = 4; // the part under the water is drawn this many times smaller (it is tinted and wobbles)
 const MAX = 2048;
-const align = (v) => Math.round(v / 6) * 6;
-const W = align(2 * HALF * S), H = align(2.7 * S), AX = W / 2, AY = align(1.72 * S); // (AX, AY) = the swimmer's point at water level
 const SHAPE = { head: 1.56, hand: 1.3, width: 1.03, ball: 1.4 };
 const INK = 0.0145;
 const DEEP = [18, 102, 199], SUNK = 0.6; // what is under the water turns this blue
+const pitch = (28 * Math.PI) / 180;
+
+/** A sheet of paper: pixels per metre, size, and where on it the point of the figure at y = 0 goes. */
+function paper(S, width, height, up) {
+  const align = (v) => Math.round(v / 8) * 8;
+  const W = align(width * S), H = align(height * S), AX = W / 2, AY = align(up * S);
+  const cam = new THREE.OrthographicCamera(-W / 2 / S, W / 2 / S, AY / S, -(H - AY) / S, -10, 10);
+  cam.position.set(0, Math.sin(pitch), Math.cos(pitch)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
+  return { S, W, H, AX, AY, cam };
+}
+const POOL = paper(Number(q.get('s') ?? 116), 3, 2.7, 1.72);
+const FLOOR = paper(Number(q.get('s') ?? 80), 3, 3.1, 2.55);
 
 const r = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true });
-r.setPixelRatio(1); r.setSize(W * SS, H * SS); r.setClearColor(0, 0); r.toneMapping = THREE.NoToneMapping;
-r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap;
+r.setPixelRatio(1); r.setSize(Math.max(POOL.W, FLOOR.W) * SS, Math.max(POOL.H, FLOOR.H) * SS); r.setClearColor(0, 0); r.toneMapping = THREE.NoToneMapping;
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false;
 const scene = new THREE.Scene(); const sw = await loadSwimmer(); Object.assign(sw.shape, SHAPE); scene.add(sw.group);
+const parts = sw.parts;
 const map = await new THREE.TextureLoader().loadAsync('/fuentes-3d/quaternius/extraido/cuerpo/T_Superhero_Male_Ligh.png');
 map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
 
 // Lamps right over the stand, almost centred: half of the drawings are used mirrored.
 const key = new THREE.DirectionalLight(0xfff3e0, 2.35); key.position.set(-0.9, 4.2, 2.6); key.castShadow = true;
-key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: 0.1, far: 10 }); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.012; key.shadow.radius = 4;
+key.shadow.mapSize.set(1024, 1024); Object.assign(key.shadow.camera, { left: -1.6, right: 1.6, top: 1.9, bottom: -1.6, near: 0.1, far: 10 }); key.shadow.bias = -0.0006; key.shadow.normalBias = 0.012; key.shadow.radius = 4;
 scene.add(key, new THREE.HemisphereLight(0xffffff, 0x3aa4e6, 0.85));
 
+// --- Materials ---------------------------------------------------------------------------------------
 const ramp = new THREE.DataTexture(new Uint8Array([70, 70, 70, 165, 255].flatMap((v) => [v, v, v, 255])), 5, 1); ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+const bright = ramp.clone(); bright.image = { data: new Uint8Array([120, 120, 120, 215, 255].flatMap((v) => [v, v, v, 255])), width: 5, height: 1 }; bright.needsUpdate = true; // cloth: softer shade
 const toon = (color, extra = {}) => new THREE.MeshToonMaterial({ color, gradientMap: ramp, ...extra });
-const patch = (m, name, body) => { m.onBeforeCompile = (s) => {
-  s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 ${name};`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${name} = position;`);
-  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 ${name};`).replace('#include <map_fragment>', `#include <map_fragment>\n${body}`); }; return m; };
-// Skin in flat tones (tinted in the game) and dark trunks, found by their height in the rest pose.
-const skin = patch(toon(0xffffff, { map }), 'vRest', `float lum = dot(diffuseColor.rgb, vec3(.3,.59,.11)); float cloth = step(.815, vRest.y) * step(vRest.y, 1.075) * step(abs(vRest.x), .4);
-  diffuseColor.rgb = mix(mix(vec3(.62,.30,.17), vec3(.86,.50,.31), smoothstep(.16,.30,lum)), vec3(.012,.035,.13), cloth);`);
-const cap = patch(toon(0xffffff), 'vCap', `float seam = smoothstep(.0035, .0012, abs(abs(vCap.x) - .034)); float hem = smoothstep(.007, .004, vCap.y - 1.7 - (vCap.z + .004) * .5); diffuseColor.rgb *= 1. - .3 * seam - .22 * hem;`);
-const capDark = toon(0xb4bccd), hole = toon(0x39415a), hair = toon(0x9a9a9a), brow = toon(0x2a1c14), eye = toon(0xffffff, { map: sw.parts.eyes.material.map });
-const ink = new THREE.MeshBasicMaterial({ color: 0x0a1230, side: THREE.BackSide }); ink.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${INK};`); };
-sw.parts.skin.material = skin; sw.parts.eyes.material = eye; sw.parts.brows.material = brow; sw.parts.beard.material = hair; sw.parts.skin.castShadow = sw.parts.skin.receiveShadow = true;
-const capMeshes = []; sw.parts.cap.traverse((m) => { if (!m.isMesh) return; m.material = m.userData.dark ? hole : sw.parts.guards.includes(m) || m.geometry.type === 'TubeGeometry' ? capDark : cap; m.castShadow = m.receiveShadow = true; capMeshes.push(m); });
-sw.parts.ball.visible = false;
-{ // Ink outline: the same meshes again, inflated and seen from behind.
-  const b = sw.parts.skin, o = new THREE.SkinnedMesh(b.geometry, ink); o.bind(b.skeleton, b.bindMatrix); o.frustumCulled = false; b.parent.add(o);
-  for (const m of capMeshes) { if (m.geometry.type === 'TubeGeometry' || m.userData.dark) continue; const k = new THREE.Mesh(m.geometry, ink); k.position.copy(m.position); k.rotation.copy(m.rotation); k.scale.copy(m.scale); if (m.scale.x !== 1) k.scale.multiplyScalar(1.12); m.parent.add(k); }
-}
+/** Adds code to a material that knows where each point is in the rest pose (arms in a T). */
+const patch = (m, body, vertex = '') => { m.onBeforeCompile = (s) => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${vertex.normal ?? ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = position;\n${vertex.move ?? ''}`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vRest;').replace('#include <map_fragment>', `#include <map_fragment>\n${body}`); }; m.customProgramCacheKey = () => body + JSON.stringify(vertex); return m; };
+// Skin in flat tones (tinted in the game).
+const SKIN = 'float lum = dot(diffuseColor.rgb, vec3(.3,.59,.11)); vec3 tone = mix(vec3(.68,.37,.24), vec3(.93,.64,.47), smoothstep(.16,.30,lum));';
+const skin = patch(toon(0xffffff, { map }), `${SKIN} float cloth = step(.815, vRest.y) * step(vRest.y, 1.075) * step(abs(vRest.x), .4); diffuseColor.rgb = mix(tone, vec3(.012,.035,.13), cloth);`);
+// Clothes: the same body, a little further out and with its muscles smoothed away.
+const SHIRT = '(step(.955, position.y) * step(abs(position.x), .365) * step(position.y, 1.535 - .35 * max(0., .13 - abs(position.x)) + step(.13, abs(position.x)) * .1))';
+const LEGS = '(step(position.y, .99) * step(.075, position.y))', FEET = '(step(position.y, .075) * .85)';
+const LOOSE = `vec3 roundTo = position.y > 1.3 && abs(position.x) > .2 ? vec3(0., position.y - 1.45, position.z + .07) : vec3(position.x, 0., position.z + .02);`;
+const bulge = (shirt, legs) => ({ normal: `${LOOSE} float wear = max(${SHIRT} * ${shirt ? '1.' : '0.'}, ${LEGS} * .6); objectNormal = normalize(mix(objectNormal, normalize(roundTo + 1e-4), .82 * wear));`, move: `transformed += normal * (${SHIRT} * ${shirt ? '.034' : '0.'} + (${LEGS} + ${FEET}) * ${legs ? '.02' : '0.'});` });
+const dressed = (trousers, shoes) => patch(toon(0xffffff, { map, gradientMap: bright }), `${SKIN} diffuseColor.rgb = vRest.y < .075 ? vec3(${shoes}) : vRest.y < .99 ? vec3(${trousers}) * (vRest.y > .955 ? .35 : 1.) : tone;`, bulge(false, true));
+// The white trousers of the referee again, alone: they go with the shirt so that his skin does not tint them.
+const trousers = patch(toon(0xffffff, { gradientMap: bright }), 'if (vRest.y < .075 || vRest.y > .99) discard; diffuseColor.rgb = vec3(.86,.89,.95) * (vRest.y > .955 ? .35 : 1.);', bulge(false, true));
+const white = dressed('.86,.89,.95', '.06,.07,.12'), dark = dressed('.045,.06,.13', '.06,.07,.12');
+const shirt = patch(toon(0xffffff, { gradientMap: bright }), `if (vRest.y < .955 || abs(vRest.x) > .365 || vRest.y > 1.535 - .35 * max(0., .13 - abs(vRest.x)) + step(.13, abs(vRest.x)) * .1) discard; float hem = max(step(.345, abs(vRest.x)), step(1.475 - .3 * max(0., .13 - abs(vRest.x)), vRest.y) * step(abs(vRest.x), .13)); diffuseColor.rgb *= 1. - .28 * hem;`, bulge(true, false));
+const cap = patch(toon(0xffffff), 'float seam = smoothstep(.0035, .0012, abs(abs(vRest.x) - .034)); float hem = smoothstep(.007, .004, vRest.y - 1.7 - (vRest.z + .004) * .5); diffuseColor.rgb *= 1. - .3 * seam - .22 * hem;');
+const capDark = toon(0xb4bccd), hole = toon(0x39415a), brow = toon(0x2a1c14), eye = toon(0xffffff, { map: parts.eyes.material.map });
+const beard = toon(0x9a9a9a), buzz = toon(0x9a9a9a), parted = toon(0x9a9a9a);
+const line = (move) => { const m = new THREE.MeshBasicMaterial({ color: 0x0a1230, side: THREE.BackSide }); m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * (${INK} + ${move});`); }; m.customProgramCacheKey = () => move; return m; };
+const ink = line('0.'), inkCap = line('0.'), inkDressed = line(`${SHIRT} * .034 + (${LEGS} + ${FEET}) * .02`), inkHair = line('0.');
 
-const pitch = (28 * Math.PI) / 180;
-const cam = new THREE.OrthographicCamera(-W / 2 / S, W / 2 / S, AY / S, -(H - AY) / S, -10, 10); cam.position.set(0, Math.sin(pitch), Math.cos(pitch)); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
-const above = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), below = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
-r.shadowMap.autoUpdate = false;
+// --- What each one wears: the meshes that exist for him, and the materials of every layer ---------------
+const worn = { nadador: [], banador: [], arbitro: [], tecnico: [] };
+const wear = (mesh, material, who) => { mesh.material = material; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = material !== ink && material !== inkCap && material !== inkDressed && material !== inkHair && material !== eye && material !== brow; for (const w of who) worn[w].push([mesh, material]); return mesh; };
+const twin = (mesh, material, who) => { const t = mesh.isSkinnedMesh ? new THREE.SkinnedMesh(mesh.geometry, material) : new THREE.Mesh(mesh.geometry, material); if (mesh.isSkinnedMesh) t.bind(mesh.skeleton, mesh.bindMatrix); t.position.copy(mesh.position); t.rotation.copy(mesh.rotation); t.scale.copy(mesh.scale); mesh.parent.add(t); return wear(t, material, who); };
+const WET = ['nadador', 'banador'], DRY = ['arbitro', 'tecnico'], EVERY = [...WET, ...DRY];
+twin(parts.skin, white, ['arbitro']); twin(parts.skin, dark, ['tecnico']); twin(parts.skin, trousers, ['arbitro']); twin(parts.skin, shirt, DRY); twin(parts.skin, inkDressed, DRY); twin(parts.skin, ink, WET);
+for (const [mesh, mat] of [[parts.buzz, buzz], [parts.parted, parted]]) { wear(mesh, mat, DRY); }
+const capMeshes = []; parts.cap.traverse((m) => m.isMesh && capMeshes.push(m));
+for (const m of capMeshes) { const strap = m.geometry.type === 'TubeGeometry'; if (!strap && !m.userData.dark) { const o = twin(m, inkCap, WET); if (m.scale.x !== 1) o.scale.multiplyScalar(1.12); } wear(m, m.userData.dark ? hole : strap || parts.guards.includes(m) ? capDark : cap, WET); }
+wear(parts.skin, skin, WET); wear(parts.eyes, eye, EVERY); wear(parts.brows, brow, EVERY); wear(parts.beard, beard, EVERY);
+parts.ball.visible = false;
+const every = new Set(EVERY.flatMap((w) => worn[w].map(([m]) => m)));
+const OPTIONAL = new Set([trousers, beard, buzz, parted, ink, inkCap, inkDressed, inkHair, eye, brow]); // these never hide what is behind them
 const veil = new THREE.MeshBasicMaterial({ colorWrite: false }); // what hides others without being drawn itself
-const drawn = []; sw.group.traverse((o) => { if (o.isMesh && o !== sw.parts.ball) drawn.push([o, o.material]); });
+
+const above = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), below = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 const gl = r.getContext();
-function shoot(clip, visible, div) {
-  for (const [o, m] of drawn) { const on = visible.includes(m); o.material = on ? m : veil; o.visible = on || !(m === hair || m === ink || m === eye || m === brow); }
-  r.clippingPlanes = clip ? [clip] : []; const w = W / div, h = H / div, rw = w * SS, rh = h * SS; r.setViewport(0, 0, rw, rh); r.setScissor(0, 0, rw, rh); r.setScissorTest(true); r.render(scene, cam);
+function shoot(P, who, clip, visible, div) {
+  for (const m of every) m.visible = false;
+  for (const [o, m] of worn[who] ?? []) { const on = visible.includes(m); o.material = on ? m : veil; o.visible = on || !OPTIONAL.has(m); }
+  r.clippingPlanes = clip ? [clip] : []; const w = P.W / div, h = P.H / div, rw = w * SS, rh = h * SS; r.setViewport(0, 0, rw, rh); r.setScissor(0, 0, rw, rh); r.setScissorTest(true); r.clear(); r.render(scene, P.cam);
   const big = new Uint8Array(rw * rh * 4); gl.readPixels(0, 0, rw, rh, gl.RGBA, gl.UNSIGNED_BYTE, big); const px = new Uint8ClampedArray(w * h * 4); let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
   for (let y = 0; y < h; y++) { const a = (rh - 1 - y * 2) * rw * 4, b = a - rw * 4; for (let x = 0; x < w; x++) { const i = a + x * 8, k = b + x * 8, al = big[i + 3] + big[i + 7] + big[k + 3] + big[k + 7]; if (al < 26) continue; const o = (y * w + x) * 4, f = 255 / al, deep = div > 1 ? SUNK : 0; for (let c = 0; c < 3; c++) px[o + c] = (big[i + c] + big[i + 4 + c] + big[k + c] + big[k + 4 + c]) * f * (1 - deep) + DEEP[c] * deep; px[o + 3] = al / 4; n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
-  if (x1 < 0) return null; const c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1; c.getContext('2d').putImageData(new ImageData(px, w, h), -x0, -y0); return { c, ox: x0 - AX / div, oy: y0 - AY / div, n };
+  if (x1 < 0) return null; const c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1; c.getContext('2d').putImageData(new ImageData(px, w, h), -x0, -y0); return { c, ox: x0 - P.AX / div, oy: y0 - P.AY / div, n };
 }
-const proj = (v) => { const p = v.clone().project(cam); return [Math.round((p.x * W) / 2), Math.round(((1 - p.y) * H) / 2 - AY), v.clone().applyMatrix4(cam.matrixWorldInverse).z]; };
+const proj = (P, v) => { const p = v.clone().project(P.cam); return [Math.round((p.x * P.W) / 2), Math.round(((1 - p.y) * P.H) / 2 - P.AY), v.clone().applyMatrix4(P.cam.matrixWorldInverse).z]; };
 
-// Each drawing: [under, body, beard, cap] as [page, x, y, w, h, ox, oy] or 0, then the number's
-// spot on the cap [x, y, radius, how much of the cap is seen 0–100] and the ball's [x, y, in front] or 0.
-const names = q.get('solo') ? q.get('solo').split(',') : Object.entries(GESTOS).flatMap(([g, G]) => G.dirs.flatMap((d) => Array.from({ length: G.n }, (_, i) => `${g}/${i}/${d}`)));
-const jobs = [], drawings = {}; const t0 = performance.now(); window.hecho = 0; window.total = names.length;
-const layer = (clip, vis, div) => { const L = shoot(clip, vis, div); if (!L) return [0, null]; const m = [0, 0, 0, L.c.width, L.c.height, Math.round(L.ox), Math.round(L.oy)]; jobs.push({ c: L.c, m }); return [m, L]; };
+// --- The drawings ------------------------------------------------------------------------------------
+// A player: [under, body, beard, cap] as [page, x, y, w, h, ox, oy] or 0, then the number's spot on the
+// cap [x, y, radius, how much of the cap is seen 0–100] and the ball's [x, y, in front] or 0.
+// Somebody on the deck: [shirt, body, beard, cap, number, right hand, cropped hair, hair with a parting].
+const all = { ...GESTOS, ...PERSONAS };
+const names = q.get('solo') ? q.get('solo').split(',') : Object.entries(all).flatMap(([g, G]) => G.dirs.flatMap((d) => Array.from({ length: G.n }, (_, i) => `${g}/${i}/${d}`)));
+const jobs = [], drawings = {}, people = {}; const t0 = performance.now(); window.hecho = 0; window.total = names.length;
+const layer = (...args) => { const L = shoot(...args); if (!L) return [0, null]; const m = [0, 0, 0, L.c.width, L.c.height, Math.round(L.ox), Math.round(L.oy)]; jobs.push({ c: L.c, m }); return [m, L]; };
 for (const name of names) {
-  const [g, i, d] = name.split('/'), G = GESTOS[g], pose = G.f(G.loop ? i / G.n : i / (G.n - 1)), res = sw.setPose(pose); sw.group.rotation.y = (d * Math.PI) / 4; scene.updateMatrixWorld(true); r.shadowMap.needsUpdate = true;
-  const [under] = layer(below, [skin, cap, capDark, ink], UNDER), [body] = layer(above, [skin, eye, brow, cap, capDark, hole, ink], 1), [hat, H0] = layer(above, [cap, capDark, hole], 1), [beard] = layer(above, [hair], 1);
-  const w = (v) => v.clone().applyMatrix4(sw.group.matrixWorld), cr = proj(w(res.crown)), rad = 0.1 * SHAPE.head * S; let ball = 0;
-  if (res.ballAt) { const b = proj(w(res.ballAt)), hand = proj(w(res.r.hand)); ball = [b[0], b[1], b[2] > hand[2] - 0.02 ? 1 : 0]; }
-  drawings[name] = [under, body, beard, hat, [cr[0], cr[1], Math.round(rad), Math.round(100 * Math.min(1, (H0?.n ?? 0) / (Math.PI * rad * rad * 0.84)))], ball];
+  const [g, i, d] = name.split('/'), G = all[g], P = G.outfit ? FLOOR : POOL, who = G.outfit ?? 'nadador', pose = G.f(G.loop ? i / G.n : i / Math.max(1, G.n - 1)), res = sw.setPose(pose);
+  sw.group.rotation.y = (d * Math.PI) / 4; scene.updateMatrixWorld(true);
+  for (const m of every) m.visible = false; for (const [o, m] of worn[who]) { o.material = m; o.visible = m !== beard && m !== buzz && m !== parted && m !== trousers; } r.shadowMap.needsUpdate = true;
+  const w = (v) => v.clone().applyMatrix4(sw.group.matrixWorld), cr = proj(P, w(res.crown)), rad = 0.1 * SHAPE.head * P.S;
+  const spot = (H0) => [cr[0], cr[1], Math.round(rad), Math.round(100 * Math.min(1, (H0?.n ?? 0) / (Math.PI * rad * rad * 0.84)))];
+  if (!G.outfit) {
+    const [under] = layer(P, who, below, [skin, cap, capDark, ink, inkCap], UNDER), [body] = layer(P, who, above, [skin, eye, brow, cap, capDark, hole, ink, inkCap], 1), [hat, H0] = layer(P, who, above, [cap, capDark, hole], 1), [hairs] = layer(P, who, above, [beard], 1);
+    let ball = 0; if (res.ballAt) { const b = proj(P, w(res.ballAt)), hand = proj(P, w(res.r.hand)); ball = [b[0], b[1], b[2] > hand[2] - 0.02 ? 1 : 0]; }
+    drawings[name] = [under, body, hairs, hat, spot(H0), ball];
+  } else {
+    const wet = who === 'banador', flesh = wet ? [skin, cap, capDark, hole, ink, inkCap] : [who === 'arbitro' ? white : dark, shirt, inkDressed];
+    const [body] = layer(P, who, null, [...flesh, eye, brow], 1), [hairs] = layer(P, who, null, [beard], 1), [hat, H0] = wet ? layer(P, who, null, [cap, capDark, hole], 1) : [0, null];
+    const hand = proj(P, w(res.r.hand));
+    people[name] = [wet ? 0 : layer(P, who, null, who === 'arbitro' ? [shirt, trousers] : [shirt], 1)[0], body, hairs, hat, spot(H0), [hand[0], hand[1]], wet ? 0 : layer(P, who, null, [buzz], 1)[0], wet ? 0 : layer(P, who, null, [parted], 1)[0]];
+  }
   if (++window.hecho % 20 === 0) await new Promise((k) => setTimeout(k));
 }
 const balls = [];
 if (!q.get('solo')) { // The ball, eight turns.
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const x = c.getContext('2d'); x.fillStyle = '#ffd21f'; x.fillRect(0, 0, 512, 256); x.strokeStyle = '#0a1230'; x.lineWidth = 10;
   for (const y of [84, 128, 172]) { x.beginPath(); for (let i = 0; i <= 512; i += 8) x.lineTo(i, y + Math.sin((i / 512) * Math.PI * 4) * (y === 128 ? 0 : 22) * (y < 128 ? 1 : -1)); x.stroke(); } for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo(i * 128 + 30, 0); x.lineTo(i * 128 + 30, 256); x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; for (const [o] of drawn) o.visible = false; const b = sw.parts.ball; b.visible = true; b.material = toon(0xffffff, { map: t }); b.position.set(0, 0.5, 0); sw.group.rotation.set(0, 0, 0);
-  const o = new THREE.Mesh(b.geometry, ink); o.scale.setScalar(SHAPE.ball); o.position.copy(b.position); sw.group.add(o); drawn.length = 0; drawn.push([b, b.material], [o, ink]);
-  for (let i = 0; i < 8; i++) { b.rotation.set((i * Math.PI) / 4, 0.5, 0.35, 'ZYX'); const [m, L] = layer(null, [b.material, ink], 1), p = proj(b.position); m[5] = Math.round(L.ox - p[0]); m[6] = Math.round(L.oy - p[1]); balls.push(m); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const b = parts.ball; b.material = toon(0xffffff, { map: t }); b.visible = true; b.position.set(0, 0.5, 0); sw.group.rotation.set(0, 0, 0);
+  const o = new THREE.Mesh(b.geometry, ink); o.scale.setScalar(SHAPE.ball); o.position.copy(b.position); sw.group.add(o); worn.balon = [[b, b.material], [o, ink]];
+  for (let i = 0; i < 8; i++) { b.rotation.set((i * Math.PI) / 4, 0.5, 0.35, 'ZYX'); const [m, L] = layer(POOL, 'balon', null, [b.material, ink], 1), p = proj(POOL, b.position); m[5] = Math.round(L.ox - p[0]); m[6] = Math.round(L.oy - p[1]); balls.push(m); }
 }
-// --- Packing: rows by height, two pixels apart ------------------------------------------------------
-jobs.sort((a, b) => b.c.height - a.c.height || b.c.width - a.c.width); const shelves = []; let page = 0, top = 1; const heights = [1];
-for (const j of jobs) { const { width: w, height: h } = j.c; let s = shelves.find((k) => k.h >= h && k.x + w + 2 <= MAX); if (!s) { if (top + h + 2 > MAX) { page++; top = 1; heights.push(1); } s = { page, x: 1, y: top, h }; shelves.push(s); top += h + 2; heights[page] = top; } j.m[0] = s.page; j.m[1] = s.x; j.m[2] = s.y; s.x += w + 2; }
-const sheets = heights.map((h, i) => { const c = document.createElement('canvas'); c.width = MAX; c.height = Math.min(MAX, Math.ceil(h / 4) * 4); const g = c.getContext('2d'); for (const j of jobs) if (j.m[0] === i) g.drawImage(j.c, j.m[1], j.m[2]); return c; });
-window.meta = JSON.stringify({ scale: S, under: UNDER, pages: sheets.map((c) => [c.width, c.height]), ball: balls, drawings });
+// --- Packing: a skyline, two pixels apart; the tallest first ------------------------------------------
+jobs.sort((a, b) => b.c.height - a.c.height || b.c.width - a.c.width); const pages = [];
+const fit = (sky, w, h) => { let best = null; for (let i = 0; i < sky.length; i++) { const x = sky[i].x; if (x + w > MAX) break; let y = 0, left = w, waste = 0; for (let k = i; left > 0; k++) { const s = sky[k]; if (s.y > y) y = s.y; left -= s.w; } if (y + h > MAX) continue; left = w; for (let k = i; left > 0; k++) { const s = sky[k]; waste += (y - s.y) * Math.min(left, s.w); left -= s.w; } const score = y + h + waste / w; if (!best || score < best.score) best = { i, x, y, score }; } return best; };
+for (const j of jobs) { const w = j.c.width + 2, h = j.c.height + 2; let page = 0, at = null; for (; !at; page++) { pages[page] ??= [{ x: 0, y: 0, w: MAX }]; at = fit(pages[page], w, h); } page--; const sky = pages[page]; Object.assign(j.m, { 0: page, 1: at.x + 1, 2: at.y + 1 });
+  sky.splice(at.i, 0, { x: at.x, y: at.y + h, w }); let k = at.i + 1; while (k < sky.length && sky[k].x < at.x + w) { const cut = at.x + w - sky[k].x; if (cut >= sky[k].w) sky.splice(k, 1); else { sky[k].x += cut; sky[k].w -= cut; break; } } }
+const sheets = pages.map((sky, i) => { const c = document.createElement('canvas'); c.width = MAX; c.height = Math.min(MAX, Math.ceil(Math.max(...sky.map((s) => s.y)) / 4) * 4); const g = c.getContext('2d'); for (const j of jobs) if (j.m[0] === i) g.drawImage(j.c, j.m[1], j.m[2]); return c; });
+window.meta = JSON.stringify({ scale: POOL.S, under: UNDER, pages: sheets.map((c) => [c.width, c.height]), ball: balls, drawings, deck: { scale: FLOOR.S, drawings: people } });
 window.lamina = (i) => sheets[i].toDataURL('image/png'); window.info = { segundos: Math.round((performance.now() - t0) / 1000), laminas: sheets.map((c) => c.height), dibujos: names.length };
-if (q.get('solo')) { document.body.style.background = '#2a7fc4'; const z = Number(q.get('z') ?? 1); for (const n of names) { const [u, s, b, c] = drawings[n], e = document.createElement('canvas'); e.width = 260; e.height = 260; e.style.cssText = `width:${260 * z}px`; const g = e.getContext('2d'); const put = (l, a, k = 1) => { if (!l) return; g.globalAlpha = a; g.drawImage(sheets[l[0]], l[1], l[2], l[3], l[4], 130 + l[5] * k, 180 + l[6] * k, l[3] * k, l[4] * k); }; put(u, 0.5, UNDER); put(s, 1); put(b, 1); put(c, 1); document.body.append(e); } }
+if (q.get('solo')) { document.body.style.background = '#2a7fc4'; const z = Number(q.get('z') ?? 1); for (const n of names) { const e = document.createElement('canvas'); e.width = 260; e.height = 290; e.style.cssText = `width:${260 * z}px`; const g = e.getContext('2d'); const put = (l, a, k = 1) => { if (!l) return; g.globalAlpha = a; g.drawImage(sheets[l[0]], l[1], l[2], l[3], l[4], 130 + l[5] * k, (people[n] ? 250 : 200) + l[6] * k, l[3] * k, l[4] * k); }; if (people[n]) { const p = people[n]; g.fillStyle = '#efece0'; g.fillRect(0, 0, 260, 290); put(p[1], 1); put(p[7], 1); } else { const [u, s, b, c] = drawings[n]; put(u, 0.5, UNDER); put(s, 1); if (n.includes('keeper')) put(b, 1); put(c, 1); } document.body.append(e); } }
 window.listo = true;

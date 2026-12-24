@@ -1,9 +1,12 @@
 /**
- * The camera of the stand (II): a real perspective camera on the near side of the pool, looking
- * down at PITCH degrees, like a television broadcast. It always looks straight across the pool;
- * what moves is the point it looks at and the zoom.
+ * The camera (II): a real perspective camera looking down at PITCH degrees, like a television
+ * broadcast. Its place is the stand, looking straight across the pool; for penalties and replays
+ * it is put behind the shooter (`yaw`), always with a cut. What moves the rest of the time is the
+ * point it looks at and the zoom.
  *
- * World: x along the pool, y across it and towards the camera, z height. Screen: logical pixels.
+ * World: x along the pool, y across it and towards the stand, z height. Screen: logical pixels.
+ * Seen from the camera, a point is `side` metres to the right of what it looks at and `near`
+ * metres closer to it; from the stand those are just x and y.
  */
 import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
@@ -14,8 +17,10 @@ import type { ViewLens } from '../sim/view';
 export const PITCH = (28 * Math.PI) / 180;
 export const COS = Math.cos(PITCH);
 export const SIN = Math.sin(PITCH);
-/** Metres from the eye to the point it looks at: how strong the perspective is. */
+/** Metres from the eye to the point it looks at, in the stand: how strong the perspective is. */
 export const DISTANCE = 28;
+/** Behind the shooter it is much closer: the goal opens up in front of him. */
+export const CLOSE = 15;
 /** Things in the air (ball, goals) are drawn this much higher, to match the enlarged players. */
 export const LIFT = 1.3;
 /** Metres of head and arms above the farthest player that have to fit in the frame. */
@@ -27,6 +32,9 @@ export interface Framing {
   y: number;
   /** Logical pixels per metre there. */
   ppm: number;
+  /** Where it looks along the water: 0 from the stand, +π/2 up the pool (towards +x), −π/2 down it. */
+  yaw?: number;
+  distance?: number;
 }
 
 export interface Projected {
@@ -47,11 +55,18 @@ export class Camera implements ViewLens {
   x = 12.5;
   y = 10;
   ppm = 55;
+  yaw = 0;
+  distance = DISTANCE;
   /** Logical viewport. */
   width = 1280;
   height = 720;
-  insets: Insets = { top: 84, bottom: 26, side: 30 };
+  insets: Insets = { top: 84, bottom: 22, side: 30 };
   private target: Framing = { x: 12.5, y: 10, ppm: 55 };
+  /** Unit vectors on the water: to the right of the screen, and towards the camera. */
+  private rx = 1;
+  private ry = 0;
+  private nx = 0;
+  private ny = 1;
   private shakeAmount = 0;
   private shakeX = 0;
   private shakeY = 0;
@@ -65,50 +80,70 @@ export class Camera implements ViewLens {
     this.height = height;
   }
 
-  /** Where the camera should settle. `snap` skips the glide. */
+  /** Where the camera should settle. `snap` skips the glide; to another side it always cuts. */
   frame(target: Framing, snap = false): void {
     this.target = target;
-    if (snap) {
-      this.x = target.x;
-      this.y = target.y;
-      this.ppm = target.ppm;
-    }
+    const yaw = target.yaw ?? 0;
+    if (!snap && yaw === this.yaw) return;
+    this.x = target.x;
+    this.y = target.y;
+    this.ppm = target.ppm;
+    this.distance = target.distance ?? DISTANCE;
+    this.look(yaw);
   }
 
-  /** Framing that shows a rectangle of the pool, with the heads of whoever is at its far side. */
+  private look(yaw: number): void {
+    this.yaw = yaw;
+    // Quarter turns come out exact: the stand must stay x = x, y = y to the last decimal.
+    const c = Math.round(Math.cos(yaw) * 1e9) / 1e9;
+    const s = Math.round(Math.sin(yaw) * 1e9) / 1e9;
+    this.rx = c;
+    this.ry = s;
+    this.nx = -s;
+    this.ny = c;
+  }
+
+  /** From the stand, as opposed to behind the shooter. */
+  get fromStand(): boolean {
+    return this.yaw === 0;
+  }
+
+  /** Framing that shows a rectangle of the pool from the stand, with the heads of whoever is at its far side. */
   fit(minX: number, maxX: number, minY: number, maxY: number, maxPpm = 120): Framing {
-    const { top, bottom, side } = this.insets;
+    return this.fitFrom(0, DISTANCE, minX, maxX, minY, maxY, maxPpm);
+  }
+
+  /**
+   * The same from any side: the rectangle goes in the axes of that view (to the right, and towards
+   * the camera), measured from the origin of the pool.
+   */
+  fitFrom(yaw: number, distance: number, minSide: number, maxSide: number, minNear: number, maxNear: number, maxPpm = 120, headroom = HEADROOM, top = this.insets.top): Framing {
+    const { bottom, side } = this.insets;
     const usable = Math.max(100, this.height - top - bottom);
     const middle = (top + this.height - bottom) / 2 - this.height / 2;
     const halfWidth = Math.max(100, this.width / 2 - side);
     let low = 12;
     let high = maxPpm;
-    let y = (minY + maxY) / 2;
+    let near = (minNear + maxNear) / 2;
     for (let i = 0; i < 14; i++) {
       const ppm = i === 0 ? high : (low + high) / 2;
-      y = this.centred(minY, maxY, ppm, middle, y);
-      const f = ppm * DISTANCE;
-      const tall = screenY(f, maxY - y, 0) - screenY(f, minY - y, HEADROOM);
+      near = centred(distance, minNear, maxNear, ppm, middle, near, headroom);
+      const f = ppm * distance;
+      const tall = screenY(f, distance, maxNear - near, 0) - screenY(f, distance, minNear - near, headroom);
       // The sides are checked a little nearer than the middle: the very corners may be cut.
-      const at = minY + (maxY - minY) * 0.6 - y;
-      const wide = (f * (maxX - minX)) / 2 / (DISTANCE - COS * at);
+      const at = minNear + (maxNear - minNear) * 0.6 - near;
+      const wide = (f * (maxSide - minSide)) / 2 / (distance - COS * at);
       if (tall <= usable && wide <= halfWidth) {
         low = ppm;
         if (i === 0) break;
       } else high = ppm;
     }
-    return { x: (minX + maxX) / 2, y: this.centred(minY, maxY, low, middle, y), ppm: low };
-  }
-
-  /** The y to look at so that the strip [minY, maxY] ends up centred `middle` pixels off the centre. */
-  private centred(minY: number, maxY: number, ppm: number, middle: number, start: number): number {
-    const f = ppm * DISTANCE;
-    let y = start;
-    for (let i = 0; i < 6; i++) {
-      const off = (screenY(f, maxY - y, 0) + screenY(f, minY - y, HEADROOM)) / 2 - middle;
-      y += off / (ppm * SIN);
-    }
-    return y;
+    const across = (minSide + maxSide) / 2;
+    near = centred(distance, minNear, maxNear, low, middle, near, headroom);
+    if (yaw === 0) return { x: across, y: near, ppm: low };
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    return { x: across * c - near * s, y: across * s + near * c, ppm: low, yaw, distance };
   }
 
   shake(amount: number): void {
@@ -141,7 +176,7 @@ export class Camera implements ViewLens {
   }
 
   get focal(): number {
-    return this.scale * DISTANCE;
+    return this.scale * this.distance;
   }
 
   /** Logical pixel the pool point (x, y) looked at falls on. */
@@ -155,53 +190,81 @@ export class Camera implements ViewLens {
 
   /** Eye position in the pool. */
   get eye(): { x: number; y: number; z: number } {
-    return { x: this.x, y: this.y + DISTANCE * COS, z: DISTANCE * SIN };
+    const back = this.distance * COS;
+    return { x: this.x + this.nx * back, y: this.y + this.ny * back, z: this.distance * SIN };
   }
 
-  /** Pixels per metre at a depth of the pool. */
-  scaleAt(y: number, z = 0): number {
-    return this.focal / Math.max(2, DISTANCE - COS * (y - this.y) - SIN * z);
+  /** Direction it looks along the water (unit). */
+  get ahead(): Vec2 {
+    return { x: -this.nx, y: -this.ny };
+  }
+
+  /** Metres to the right of the point it looks at. */
+  sideOf(x: number, y: number): number {
+    return (x - this.x) * this.rx + (y - this.y) * this.ry;
+  }
+
+  /** Metres closer to the camera than the point it looks at: what is nearer is drawn over the rest. */
+  nearOf(x: number, y: number): number {
+    return (x - this.x) * this.nx + (y - this.y) * this.ny;
+  }
+
+  /** Pixels per metre at a point. */
+  scaleAt(x: number, y: number, z = 0): number {
+    return this.focal / Math.max(2, this.distance - COS * this.nearOf(x, y) - SIN * z);
   }
 
   projectX(x: number, y: number, z = 0): number {
-    return this.centreX + (x - this.x) * this.scaleAt(y, z);
+    return this.centreX + this.sideOf(x, y) * this.scaleAt(x, y, z);
   }
 
-  projectY(y: number, z = 0): number {
-    return this.centreY + (SIN * (y - this.y) - COS * z) * this.scaleAt(y, z);
+  projectY(x: number, y: number, z = 0): number {
+    return this.centreY + (SIN * this.nearOf(x, y) - COS * z) * this.scaleAt(x, y, z);
   }
 
   /** A point of the world on screen. Without `out` it reuses one object: read it before the next call. */
   project(x: number, y: number, z = 0, out: Projected = this.spot): Projected {
-    const k = this.scaleAt(y, z);
+    const near = this.nearOf(x, y);
+    const k = this.focal / Math.max(2, this.distance - COS * near - SIN * z);
     out.k = k;
-    out.x = this.centreX + (x - this.x) * k;
-    out.y = this.centreY + (SIN * (y - this.y) - COS * z) * k;
+    out.x = this.centreX + this.sideOf(x, y) * k;
+    out.y = this.centreY + (SIN * near - COS * z) * k;
     return out;
   }
 
   /** The point of the water under a pixel. */
   unproject(sx: number, sy: number): Vec2 {
     const v = (sy - this.centreY) / this.focal;
-    // v = SIN·dy / (D − COS·dy)  →  dy
-    const dy = (v * DISTANCE) / (SIN + v * COS);
-    return { x: this.x + ((sx - this.centreX) * (DISTANCE - COS * dy)) / this.focal, y: this.y + dy };
+    // v = SIN·near / (D − COS·near)  →  near
+    const near = (v * this.distance) / (SIN + v * COS);
+    const side = ((sx - this.centreX) * (this.distance - COS * near)) / this.focal;
+    return { x: this.x + side * this.rx + near * this.nx, y: this.y + side * this.ry + near * this.ny };
   }
 
   toWorld(at: Vec2, x: number, y: number): Vec2 {
     // Inverse of how small steps in the pool move on screen, up to a common factor.
-    const depth = DISTANCE - COS * (at.y - this.y);
-    const wy = (y * depth) / (SIN * DISTANCE);
-    const wx = x - (y * (at.x - this.x) * COS) / (SIN * DISTANCE);
+    const depth = this.distance - COS * this.nearOf(at.x, at.y);
+    const near = (y * depth) / (SIN * this.distance);
+    const side = x - (y * this.sideOf(at.x, at.y) * COS) / (SIN * this.distance);
+    const wx = side * this.rx + near * this.nx;
+    const wy = side * this.ry + near * this.ny;
     const n = Math.hypot(wx, wy) || 1;
     return { x: wx / n, y: wy / n };
   }
 
   toScreen(from: Vec2, to: Vec2): Vec2 {
     const x = this.projectX(to.x, to.y) - this.projectX(from.x, from.y);
-    const y = this.projectY(to.y) - this.projectY(from.y);
+    const y = this.projectY(to.x, to.y) - this.projectY(from.x, from.y);
     const n = Math.hypot(x, y);
     return n > 1e-9 ? { x: x / n, y: y / n } : { x: 0, y: 0 };
+  }
+
+  /**
+   * The pad as the penalty rules read it, in the axes of the pool (posts across, towards or away
+   * from the goal along it). From the stand it is the pad itself.
+   */
+  padInPool(x: number, y: number): Vec2 {
+    return { x: x * this.rx + y * this.nx, y: x * this.ry + y * this.ny };
   }
 
   /** Size of what is drawn over the water (arrows, bars, captions): it grows less than the zoom. */
@@ -210,7 +273,18 @@ export class Camera implements ViewLens {
   }
 }
 
-/** Pixels below the centre for a point `dy` metres nearer than the one looked at and `z` high. */
-function screenY(focal: number, dy: number, z: number): number {
-  return (focal * (SIN * dy - COS * z)) / (DISTANCE - COS * dy - SIN * z);
+/** Pixels below the centre for a point `near` metres closer than the one looked at and `z` high. */
+function screenY(focal: number, distance: number, near: number, z: number): number {
+  return (focal * (SIN * near - COS * z)) / (distance - COS * near - SIN * z);
+}
+
+/** What to look at so that the strip [min, max] ends up centred `middle` pixels off the centre. */
+function centred(distance: number, min: number, max: number, ppm: number, middle: number, start: number, headroom: number): number {
+  const f = ppm * distance;
+  let at = start;
+  for (let i = 0; i < 6; i++) {
+    const off = (screenY(f, distance, max - at, 0) + screenY(f, distance, min - at, headroom)) / 2 - middle;
+    at += off / (ppm * SIN);
+  }
+  return at;
 }

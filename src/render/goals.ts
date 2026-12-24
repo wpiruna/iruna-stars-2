@@ -60,7 +60,7 @@ export class GoalsView {
     const { x, y, halfWidth, height, facing } = goal;
     const y0 = y - halfWidth;
     const y1 = y + halfWidth;
-    const k = camera.scaleAt(y);
+    const k = camera.scaleAt(x, y);
     const thin = Math.max(1.1, 0.024 * k);
     // The back of the net, a cloth pushed out where the ball hit it.
     for (let j = 0, o = 0; j <= ROWS; j++) {
@@ -97,11 +97,12 @@ export class GoalsView {
     bar([x, y0 - 0.06, height], [x, y1 + 0.06, height]);
     bar([x, y1, 0], [backX, y1, 0]);
     bar([x, y1, -0.02], [x, y1, height + 0.04]);
-    // The near side of the net.
+    // The near side of the net (from behind the shooter it is one more side of the box).
+    const front = camera.fromStand ? this.front : this.back;
     for (let j = 1; j <= 4; j++) {
       const z = (height * j) / 4;
-      this.line(this.front, camera, [x, y1, z], [x + facing * NET_DEPTH * (1 - (j / 4) * 0.45), y1, z], thin, INK, 0.5);
-      this.line(this.front, camera, [x + facing * NET_DEPTH * (j / 4), y1, 0], [x + facing * NET_DEPTH * 0.55 * (j / 4), y1, height], thin, INK, 0.5);
+      this.line(front, camera, [x, y1, z], [x + facing * NET_DEPTH * (1 - (j / 4) * 0.45), y1, z], thin, INK, 0.5);
+      this.line(front, camera, [x + facing * NET_DEPTH * (j / 4), y1, 0], [x + facing * NET_DEPTH * 0.55 * (j / 4), y1, height], thin, INK, 0.5);
     }
   }
 }

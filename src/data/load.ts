@@ -14,15 +14,17 @@ import rulesOverrideJson from '../../data/generado/reglas.ajustes.json';
 import rulesJson from '../../data/reglas.json';
 import emilioJson from '../../data/textos/emilio.json';
 import humorJson from '../../data/textos/humor.json';
+import peopleJson from '../../data/gente.json';
 import portadaJson from '../../data/portada.json';
 import tuningJson from '../../data/tuning.json';
-import { toClub, toIntro, toPlayer, toReferee, toRivalTeam, type Club, type IntroSettings, type Referee, type Team } from './model';
+import { toClub, toIntro, toPlayer, toReferee, toPresident, toRivalTeam, type Club, type IntroSettings, type PersonAppearance, type Referee, type Team } from './model';
 import {
   ClubSchema,
   CupSchema,
   DataStatusSchema,
   FormationsSchema,
   OurTeamSchema,
+  PeopleSchema,
   PortadaSchema,
   RefereeSchema,
   RivalTeamSchema,
@@ -100,6 +102,8 @@ export interface GameData {
   phrases: Record<string, Phrase[]>;
   /** The intro of the title screen (data/portada.json). */
   intro: IntroSettings;
+  /** How Emilio looks on the deck (data/gente.json). */
+  president: PersonAppearance;
   status: DataStatus;
 }
 
@@ -148,6 +152,7 @@ export function loadGameData(): GameData {
     tuning: tuningJson,
     phrases: phrasesOf(humorJson as RawPhrases, emilioJson as RawPhrases),
     intro: toIntro(checked('portada.json', PortadaSchema, portadaJson)),
+    president: toPresident(checked('gente.json', PeopleSchema, peopleJson)),
     status: checked('estado.json', DataStatusSchema, statusJson),
   };
 }

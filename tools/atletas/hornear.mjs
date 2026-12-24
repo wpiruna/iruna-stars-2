@@ -3,6 +3,7 @@
  * it in src/render/atlas/. Development only; see LEEME.md.
  *   node --experimental-websocket tools/atletas/hornear.mjs            everything
  *   node --experimental-websocket tools/atletas/hornear.mjs ver a.png float/0/1,shoot/2/6   a few, to look at them
+ *   node --experimental-websocket tools/atletas/hornear.mjs capas dir float/0/1 [232]        their layers and measures (pages with dolls)
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ import sharp from 'sharp';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = path.join(root, 'src', 'render', 'atlas');
-const [mode, shot, solo] = process.argv.slice(2);
+const [mode, shot, solo, size] = process.argv.slice(2);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.gltf': 'model/gltf+json', '.png': 'image/png' };
 const server = http.createServer((req, res) => {
   const file = path.join(root, decodeURIComponent(new URL(req.url, 'http://x').pathname));
@@ -34,14 +35,15 @@ try {
   const send = (method, params = {}) => new Promise((ok) => { waiting.set(++id, ok); ws.send(JSON.stringify({ id, method, params })); });
   const run = async (expression) => (await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
   await send('Runtime.enable'); await send('Page.enable'); await send('Emulation.setDeviceMetricsOverride', { width: 1560, height: 1060, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/tools/atletas/hornear.html${solo ? `?solo=${solo}` : ''}` });
+  await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/tools/atletas/hornear.html${solo ? `?solo=${solo}${size ? `&s=${size}` : ''}` : ''}` });
   for (let i = 0; !(await run('window.listo === true')); i++) { if (i > 1800) throw new Error('No termina'); if (i % 40 === 39) console.log(`${await run('window.hecho')} de ${await run('window.total')} dibujos`); await new Promise((ok) => setTimeout(ok, 500)); }
   console.log(await run('JSON.stringify(info)'));
   if (mode === 'ver') fs.writeFileSync(shot, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  else if (mode === 'capas') { fs.mkdirSync(shot, { recursive: true }); fs.writeFileSync(path.join(shot, 'capas.json'), await run('meta')); fs.writeFileSync(path.join(shot, 'capas.png'), Buffer.from((await run('lamina(0)')).split(',')[1], 'base64')); }
   else {
     fs.mkdirSync(out, { recursive: true }); for (const f of fs.readdirSync(out)) if (/^jugadores-\d+\.webp$/.test(f)) fs.rmSync(path.join(out, f));
     fs.writeFileSync(path.join(out, 'jugadores.json'), `${await run('meta')}\n`); let bytes = 0;
-    for (let i = 0; i < (await run('info.laminas.length')); i++) { const png = Buffer.from((await run(`lamina(${i})`)).split(',')[1], 'base64'); const info = await sharp(png).webp({ quality: 70, alphaQuality: 85, effort: 6 }).toFile(path.join(out, `jugadores-${i}.webp`)); bytes += info.size; }
+    for (let i = 0; i < (await run('info.laminas.length')); i++) { const png = Buffer.from((await run(`lamina(${i})`)).split(',')[1], 'base64'); const info = await sharp(png).webp({ quality: 66, alphaQuality: 80, effort: 6 }).toFile(path.join(out, `jugadores-${i}.webp`)); bytes += info.size; }
     console.log(`Láminas: ${(bytes / 1024).toFixed(0)} KB`);
   }
   ws.close();

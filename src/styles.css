@@ -250,9 +250,6 @@ code {
   cursor: pointer;
   background: radial-gradient(ellipse at center, transparent 30%, rgb(4 17 42 / 0.6) 100%);
 }
-.title__shield {
-  filter: drop-shadow(0 0.4rem 0.6rem rgb(4 17 42 / 0.6));
-}
 .title__start {
   margin: 1.5rem 0 0;
   padding: 0.5rem 2.25rem;
@@ -271,6 +268,14 @@ code {
   50% {
     opacity: 0.35;
   }
+}
+.title--intro {
+  justify-content: flex-end;
+  padding-bottom: calc(3.4rem + var(--safe-b));
+  background: none;
+}
+.title--intro .title__start {
+  margin: 0;
 }
 .title__music {
   position: absolute;
@@ -2049,6 +2054,13 @@ kbd {
 }
 
 /* ------------------------------------------------------------ full match */
+/* In the corner, like on television: the far side of the pool belongs to the referee and the benches. */
+.scoreboard--match,
+.scoreboard--attack {
+  left: calc(1.1rem + var(--safe-l));
+  transform: skewX(-7deg) scale(0.88);
+  transform-origin: 0 0;
+}
 .scoreboard--match {
   overflow: visible;
 }
@@ -2389,9 +2401,9 @@ kbd {
 }
 .man-up {
   position: absolute;
-  top: calc(4.5rem + var(--safe-t));
-  left: 50%;
-  transform: translateX(-50%) skewX(-7deg);
+  top: calc(4.1rem + var(--safe-t));
+  left: calc(1rem + var(--safe-l));
+  transform: skewX(-7deg);
   padding: 0.15rem 0.9rem;
   font-family: var(--display);
   font-size: 1.15rem;
@@ -2412,7 +2424,8 @@ kbd {
 .pad-mode--shoot,
 .pad-mode--save {
   left: 50%;
-  bottom: 18%;
+  top: calc(1rem + var(--safe-t));
+  bottom: auto;
   transform: translateX(-50%);
   border-left-color: var(--yellow);
 }
@@ -2479,7 +2492,7 @@ kbd {
 }
 .attack-tally {
   position: absolute;
-  top: calc(0.9rem + var(--safe-t));
+  top: calc(4.1rem + var(--safe-t));
   left: calc(1rem + var(--safe-l));
   padding: 0.2rem 0.9rem;
   font-size: 1.05rem;

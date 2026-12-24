@@ -5,7 +5,9 @@
 import type {
   ClubData,
   KeeperStatKey,
+  LooksData,
   Origin,
+  PeopleData,
   PlayerData,
   PortadaData,
   RealRivalData,
@@ -22,6 +24,21 @@ export type Trait = 'missile' | 'magnet' | 'diesel' | 'dribbler' | 'enforcer' | 
 export type Style = 'balanced' | 'defensive' | 'fast' | 'shooters' | 'physical' | 'stars';
 export type SpecialShotType = 'power' | 'lob' | 'skip' | 'sweep';
 export type Celebration = 'fistUp' | 'splash' | 'pointBench' | 'hug' | 'silly';
+
+/** How he looks in the water. What is missing is left to the game (`looksOf`). */
+export interface Appearance {
+  beard?: 'none' | 'stubble' | 'full';
+  beardColor?: HairColor;
+  skin?: 'veryFair' | 'fair' | 'medium' | 'tan' | 'dark';
+  build?: 'slim' | 'normal' | 'strong' | 'heavy';
+  height?: 'short' | 'normal' | 'tall' | 'veryTall';
+}
+export type HairColor = 'black' | 'brown' | 'blond' | 'red' | 'grey';
+/** Somebody without a cap (Emilio). */
+export interface PersonAppearance extends Appearance {
+  haircut?: 'bald' | 'cropped' | 'short';
+  hairColor?: HairColor;
+}
 
 export interface Stats {
   speed: number;
@@ -51,6 +68,7 @@ export interface Player {
   trait?: Trait;
   specialShot?: { name: string; type: SpecialShotType };
   celebration?: Celebration;
+  appearance?: Appearance;
   phrases: string[];
   /** Image catalog keys: [main, special]. Empty → placeholder. */
   photos: string[];
@@ -146,6 +164,12 @@ const CELEBRATION: Record<NonNullable<PlayerData['celebracion']>, Celebration> =
   abrazo: 'hug',
   absurda: 'silly',
 };
+const BEARD = { no: 'none', tres_dias: 'stubble', si: 'full' } as const;
+const HAIR = { negra: 'black', castana: 'brown', rubia: 'blond', pelirroja: 'red', canosa: 'grey' } as const;
+const SKIN = { muy_clara: 'veryFair', clara: 'fair', media: 'medium', morena: 'tan', oscura: 'dark' } as const;
+const BUILD = { delgado: 'slim', normal: 'normal', fuerte: 'strong', corpulento: 'heavy' } as const;
+const HEIGHT = { bajo: 'short', normal: 'normal', alto: 'tall', muy_alto: 'veryTall' } as const;
+const HAIRCUT = { calvo: 'bald', rapado: 'cropped', corto: 'short' } as const;
 const STAT: Record<StatKey, keyof Stats> = {
   velocidad: 'speed',
   resistencia: 'stamina',
@@ -206,6 +230,23 @@ export const TRAIT_LABEL: Record<Trait, { icon: string; name: string; does: stri
 export const STAT_ORDER: (keyof Stats)[] = ['speed', 'stamina', 'power', 'accuracy', 'passing', 'skill', 'defense', 'aggression'];
 export const KEEPER_STAT_ORDER: (keyof KeeperStats)[] = ['reflexes', 'positioning', 'rushing'];
 
+export function toAppearance(data: LooksData): Appearance {
+  const out: Appearance = {};
+  if (data.barba) out.beard = BEARD[data.barba];
+  if (data.colorBarba) out.beardColor = HAIR[data.colorBarba];
+  if (data.piel) out.skin = SKIN[data.piel];
+  if (data.complexion) out.build = BUILD[data.complexion];
+  if (data.altura) out.height = HEIGHT[data.altura];
+  return out;
+}
+
+export function toPresident(data: PeopleData): PersonAppearance {
+  const out: PersonAppearance = toAppearance(data.emilio);
+  if (data.emilio.pelo) out.haircut = HAIRCUT[data.emilio.pelo];
+  if (data.emilio.colorPelo) out.hairColor = HAIR[data.emilio.colorPelo];
+  return out;
+}
+
 export function toPlayer(data: PlayerData): Player {
   const stats = {} as Stats;
   for (const key of Object.keys(STAT) as StatKey[]) stats[STAT[key]] = data.stats[key];
@@ -231,6 +272,7 @@ export function toPlayer(data: PlayerData): Player {
   if (data.rasgo) player.trait = TRAIT[data.rasgo];
   if (data.tiroEspecial) player.specialShot = { name: data.tiroEspecial.nombre, type: SHOT[data.tiroEspecial.tipo] };
   if (data.celebracion) player.celebration = CELEBRATION[data.celebracion];
+  if (data.aspecto) player.appearance = toAppearance(data.aspecto);
   return player;
 }
 

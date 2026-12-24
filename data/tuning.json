@@ -691,10 +691,13 @@
       }
     },
     "repeticion": {
-      "_nota": "Repetición de cada gol (pedida por Julián): segundos antes del tiro y después del gol que se repiten, velocidad (0,4 = cámara lenta), cuánto se acerca la cámara y cuántos segundos se guardan.",
+      "_nota": "Repetición de cada gol (pedida por Julián), desde dos sitios. Desde la grada: segundos antes del tiro y después del gol que se repiten, velocidad (0,3 = cámara lenta) y cuánto se acerca la cámara. Desde detrás del que tira: solo el tiro (segundos antes, y cuántos menos al final) y más despacio. «guardar» son los segundos que se graban.",
       "antes": 0.9,
       "despues": 0.7,
-      "velocidad": 0.4,
+      "velocidad": 0.32,
+      "antesDetras": 0.45,
+      "menosDetras": 0.25,
+      "velocidadDetras": 0.24,
       "zoom": 1.25,
       "guardar": 4
     },

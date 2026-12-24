@@ -4,12 +4,17 @@
  */
 import {
   ARCHETYPES,
+  BEARDS,
+  BUILDS,
   CARD_MODES,
   CELEBRATIONS,
   DEFAULT_BAR,
+  HAIR_COLORS,
+  HEIGHTS,
   KEEPER_STAT_KEYS,
   KEEPER_TRAITS,
   POSITIONS,
+  SKINS,
   SPECIAL_SHOT_TYPES,
   STAT_KEYS,
   STYLES,
@@ -18,6 +23,7 @@ import {
   type DataWarning,
   type Hand,
   type KeeperStatKey,
+  type LooksData,
   type PhraseType,
   type Position,
   type RealRivalData,
@@ -42,6 +48,7 @@ export interface SheetPlayer {
   tiroEspecial?: { nombre: string; tipo: (typeof SPECIAL_SHOT_TYPES)[number] };
   celebracion?: (typeof CELEBRATIONS)[number];
   frase?: string;
+  aspecto?: LooksData;
 }
 
 export interface SheetTeam {
@@ -153,6 +160,12 @@ function selfLabels<T extends string>(keys: readonly T[]): Record<string, T> {
   for (const key of keys) out[normalize(key)] = key;
   return out;
 }
+const spaced = <T extends string>(keys: readonly T[]): Record<string, T> => Object.fromEntries(keys.map((key) => [normalize(key.replaceAll('_', ' ')), key]));
+const BEARD_LABELS: Record<string, (typeof BEARDS)[number]> = { ...spaced(BEARDS), 'sin barba': 'no', 'de tres dias': 'tres_dias', 'con barba': 'si' };
+const HAIR_LABELS = spaced(HAIR_COLORS);
+const SKIN_LABELS = spaced(SKINS);
+const BUILD_LABELS = spaced(BUILDS);
+const HEIGHT_LABELS = spaced(HEIGHTS);
 const POSITION_LABELS = selfLabels(POSITIONS);
 const ARCHETYPE_LABELS = selfLabels(ARCHETYPES);
 const TRAIT_LABELS = selfLabels(TRAITS);
@@ -276,6 +289,22 @@ function parseMote(rep: Reporter, row: TableRow): string | undefined {
   return mote;
 }
 
+/** The five columns of how he looks. Nothing marked → undefined. */
+function parseLooks(rep: Reporter, row: TableRow): LooksData | undefined {
+  const looks: LooksData = {};
+  const barba = rep.choice(row, 'Barba', BEARD_LABELS, 'se deja sin barba');
+  if (barba) looks.barba = barba;
+  const color = rep.choice(row, 'Color de barba', HAIR_LABELS, 'se usa castaña');
+  if (color) looks.colorBarba = color;
+  const piel = rep.choice(row, 'Piel', SKIN_LABELS, 'se usa clara');
+  if (piel) looks.piel = piel;
+  const complexion = rep.choice(row, 'Complexión', BUILD_LABELS, 'se usa normal');
+  if (complexion) looks.complexion = complexion;
+  const altura = rep.choice(row, 'Altura', HEIGHT_LABELS, 'se usa normal');
+  if (altura) looks.altura = altura;
+  return Object.keys(looks).length > 0 ? looks : undefined;
+}
+
 function convertPlayers(sheets: RawSheet[], privacy: string[]): { players: SheetPlayer[]; warnings: DataWarning[] } {
   const table = tableOf(sheets, TABS.players);
   const rep = new Reporter(TABS.players);
@@ -328,6 +357,8 @@ function convertPlayers(sheets: RawSheet[], privacy: string[]): { players: Sheet
     if (celebracion !== undefined) player.celebracion = celebracion;
     const frase = row.text('Frase');
     if (frase !== '') player.frase = frase;
+    const aspecto = parseLooks(rep, row);
+    if (aspecto) player.aspecto = aspecto;
     players.push(player);
   }
 

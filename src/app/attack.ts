@@ -11,6 +11,7 @@ import type { Controller } from '../input/controller';
 import type { SaveStore } from '../persist/storage';
 import { capsOf } from './squad';
 import { PlayView } from '../render/playview';
+import type { DeckCast } from '../render/deck';
 import { frameAttack } from '../render/director';
 import { flatLens } from '../sim/view';
 import type { QualityProfile } from '../render/quality';
@@ -30,6 +31,8 @@ export const SCENARIO_SLOTS: Record<Exclude<AttackScenario, 'contra2x1' | 'contr
   entradas: ['extremoIzq', 'extremoDer', 'lateralIzq', 'lateralDer', 'cierre'],
   boya: ['boya', 'lateralIzq', 'lateralDer', 'cierre'],
 };
+
+const NOBODY: readonly never[] = [];
 
 const RESULT_BANNER: Record<AttackResult, { text: string; tone: BannerTone; detail?: string }> = {
   goal: { text: '¡GOL!', tone: 'great' },
@@ -126,7 +129,12 @@ export class AttackSession implements Session {
       },
       (camera, snap) => frameAttack(camera, field, this.drill.goal, this.drill.ball.pos, snap, options.headroom),
       // Thursday training: nobody in the stands.
-      { capColors: capsOf(deps.save.settings.cap), crowd: false, club: data.club.name },
+      {
+        capColors: capsOf(deps.save.settings.cap),
+        crowd: false,
+        club: data.club.name,
+        deck: this.trainingDeck(),
+      },
     );
     this.drill.setup.lens = this.attackView.camera;
     this.view = this.attackView.view;
@@ -147,6 +155,30 @@ export class AttackSession implements Session {
       },
     });
     if (!options.quiet) this.banner('ATAQUE 1', 'neutral', 'Monta la jugada');
+  }
+
+  /** Emilio watches the training; there is no referee and nobody waits on a bench. */
+  private trainingDeck(): DeckCast {
+    const { drill } = this;
+    const { data, save } = this.deps;
+    return {
+      source: {
+        get ball() {
+          return drill.ball.pos;
+        },
+        attacking: 0,
+        settled: true,
+        get shotClock() {
+          return drill.clock;
+        },
+        goalOf: () => drill.goal,
+        bench: () => NOBODY,
+      },
+      referee: null,
+      president: data.president,
+      rival: null,
+      capColors: capsOf(save.settings.cap),
+    };
   }
 
   layout(width: number, height: number): void {

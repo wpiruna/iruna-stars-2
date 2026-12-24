@@ -1,7 +1,6 @@
 /** Wires everything together: data, saved settings, renderer, fixed-step loop, input and UI. */
 import { h, render } from 'preact';
 import { registerSW } from 'virtual:pwa-register';
-import { IntroMusic } from '../audio/music';
 import { Sfx } from '../audio/sfx';
 import { FixedLoop } from '../core/loop';
 import { loadGameData } from '../data/load';
@@ -28,6 +27,7 @@ import {
   watchInstallPrompt,
 } from './platform';
 import { AttackSession } from './attack';
+import { createIntro, IntroAudio } from './intro';
 import { MatchSession } from './match';
 import { DEFAULT_LAB_SETTINGS, PlaySession, type PlayRequest } from './play';
 import type { Session } from './session';
@@ -60,12 +60,27 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
 
   const [stage] = await Promise.all([Stage.create(gameHost, quality), loadAtlas()]);
   const backdrop = new Backdrop(stage.app.renderer, data, stage.root);
-  /** The music of the title screen, only when 🔊 is tapped (browsers allow no sound before a tap). */
-  const music = new IntroMusic();
+  /** The title screen: a loop of its own, thrown away when the menu opens (it is not used again). */
+  let intro: { view: ReturnType<typeof createIntro>; audio: IntroAudio } | null = null;
+  const openIntro = (): void => {
+    if (intro) return;
+    const view = createIntro(stage.app.renderer, data, save);
+    intro = { view, audio: new IntroAudio(sfx, view) };
+    view.layout(stage.viewport.width, stage.viewport.height);
+    stage.root.addChild(view.view);
+    backdrop.visible = false;
+  };
+  const closeIntro = (): void => {
+    if (!intro) return;
+    stopMusic(0.8);
+    stage.root.removeChild(intro.view.view);
+    intro.view.view.destroy({ children: true });
+    intro = null;
+    backdrop.visible = true;
+  };
   const stopMusic = (fade: number): void => {
     if (!ui.get().introMusic) return;
-    music.stop(fade);
-    sfx.stopAmbience();
+    intro?.audio.stop(fade);
     ui.set({ introMusic: false });
   };
 
@@ -153,6 +168,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
 
   stage.onResize((viewport) => {
     backdrop.layout(viewport.width, viewport.height);
+    intro?.view.layout(viewport.width, viewport.height);
     session?.layout(viewport.width, viewport.height);
     touch.apply(save.settings);
   });
@@ -164,7 +180,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   const actions: AppActions = {
     start() {
       sfx.unlock();
-      stopMusic(0.8);
+      closeIntro();
       void enterImmersive();
       void keepAwake(true);
       go('menu');
@@ -174,14 +190,9 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
         stopMusic(0.5);
         return;
       }
-      sfx.unlock();
-      const mix = sfx.mix;
-      if (!mix) return;
       ui.set({ introMusic: true });
-      sfx.startAmbience({ crowd: true });
-      void music.start(mix.context, mix.input, () => 0).then((started) => {
-        if (!started) stopMusic(0);
-        else if (!ui.get().introMusic) music.stop(0.2);
+      void intro?.audio.start().then((started) => {
+        if (!started) ui.set({ introMusic: false });
       });
     },
     applyUpdate() {
@@ -316,6 +327,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   else if (requested === 'leccion') startSession({ kind: 'tutorial', lesson: (debugParam('leccion') ?? 'pase') as LessonId });
   else if (requested === 'penaltis') startSession({ kind: 'shootout', rivalId: debugParam('rival') ?? data.rivals[0]?.id ?? '' });
   else if (requested && requested in SCREEN_PARAM) go(SCREEN_PARAM[requested as keyof typeof SCREEN_PARAM]);
+  if (ui.get().screen === 'title') openIntro();
   render(h(App, { context: { data, save, actions } }), uiHost);
 
   if (!__SINGLE_FILE__ && 'serviceWorker' in navigator && import.meta.env.PROD) {
@@ -328,7 +340,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   // --- Main loop: fixed 60 Hz simulation, interpolated render ---------------------------------
   const loop = new FixedLoop(() => {
     if (session) session.step();
-    else backdrop.step();
+    else if (!intro) backdrop.step();
   });
   let last = performance.now();
   let frames = 0;
@@ -342,7 +354,8 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
         if (session) {
           session.step();
           session.render(1, 1 / 60, quality.profile);
-        } else {
+        } else if (intro) intro.view.render(1 / 60, quality.profile);
+        else {
           backdrop.step();
           backdrop.render(1, 1 / 60, quality.profile);
         }
@@ -360,6 +373,9 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
         },
         get sesion() {
           return session;
+        },
+        get portada() {
+          return intro?.view ?? null;
         },
         get fondo() {
           return backdrop;
@@ -380,10 +396,10 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     // Slow motion stretches simulated time; the picture keeps its full frame rate.
     const alpha = loop.advance(elapsed * (session?.timeScale ?? 1));
     if (session) session.render(alpha, elapsed / 1000, quality.profile);
-    else {
-      if (ui.get().screen !== 'title') stopMusic(0.5);
-      backdrop.render(alpha, elapsed / 1000, quality.profile);
-    }
+    else if (intro) {
+      intro.view.render(elapsed / 1000, quality.profile);
+      intro.audio.update();
+    } else backdrop.render(alpha, elapsed / 1000, quality.profile);
     stage.render();
 
     const playing = session !== null && ui.get().screen === 'play';

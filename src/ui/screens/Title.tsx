@@ -1,5 +1,4 @@
 import { imageUrl } from '../../data/images';
-import { Shield } from '../components/Shield';
 import { useApp } from '../context';
 import { ui } from '../state';
 import { useStore } from '../store';
@@ -22,11 +21,12 @@ export function Logo({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** The intro behind draws the logo; here, the button to start and a speaker to hear it with its music. */
 export function Title() {
   const { data, actions } = useApp();
   const { device, introMusic } = useStore(ui);
   return (
-    <section class="screen title" onClick={actions.start}>
+    <section class="screen title title--intro" onClick={actions.start}>
       <button
         class={`title__music${introMusic ? ' title__music--on' : ''}`}
         aria-label={introMusic ? 'Quitar la música' : 'Poner la música'}
@@ -45,10 +45,6 @@ export function Title() {
           )}
         </svg>
       </button>
-      <div class="title__shield">
-        <Shield id="nuestro" code={data.club.code} image={data.ourTeam.shield} size={7} />
-      </div>
-      <Logo />
       <p class="title__start">{START_HINT[device]}</p>
       <p class="title__club">{data.club.name}</p>
     </section>
