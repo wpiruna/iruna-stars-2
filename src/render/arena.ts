@@ -132,7 +132,7 @@ vec3 crowd(vec2 p) {
     col = mix(col, vec3(1.0), flash_ * smoothstep(0.30, 0.0, min(abs(q.x), abs(q.y - 0.1)) + length(q) * 0.5));
   }
   // Flags in our colours, one here and there; waved harder the louder it gets.
-  if (uCrowd > 0.5) {
+  if (uCrowd > 0.5 && uDetail > 0.2) {
     vec2 g = vec2(p.x / 5.6, p.y / 2.76);
     vec2 fid = floor(g);
     float h = hash(fid + 3.1);

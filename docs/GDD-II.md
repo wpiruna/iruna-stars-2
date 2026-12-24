@@ -25,13 +25,28 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 
 ## 3. Vista (sustituye a GDD §16 en lo que toca a la cámara y los jugadores)
 
-- Cámara en la grada, a 28° sobre el agua y con perspectiva real. Se mueve a lo largo de la piscina, nunca gira.
-- Planos: piscina entera en el sprint, seguimiento del balón en la contra, medio campo en el ataque montado, portería en
-  penaltis y goles, y más cerca en la repetición.
-- Los jugadores son dibujos sacados de un cuerpo en 3D: 14 gestos, 8 direcciones, 484 dibujos en dos láminas. En el juego todo
-  es 2D.
+- Cámara en la grada, a 28° sobre el agua y con perspectiva real. Se mueve a lo largo de la piscina, nunca gira a la vista.
+- Planos: piscina entera en el sprint, seguimiento del balón en la contra, medio campo en el ataque montado y un poco más cerca
+  cuando alguien tira sin nadie encima.
+- **Penaltis y tanda, desde detrás del lanzador**: ← y → son los palos, ↑ a bote y ↓ vaselina. Al parar, ← y → también.
+- Repetición de cada gol desde dos sitios: la grada y detrás de quien marca.
+- Los jugadores son dibujos sacados de un cuerpo en 3D: 18 gestos en 8 direcciones. En el juego todo es 2D.
+- Cada compañero tiene sus rasgos (barba y su color, piel, complexión y altura), marcados por Julián; las fotos, solo en cromos
+  y rótulos.
+- Gestos con sentido: el portero va raso, por alto o arriba según el tiro; quien hace falta protesta; el boya que gira da la
+  vuelta; el goleador saca el puño; el expulsado sale del agua y se va andando a su banquillo.
 - El número del gorro mira siempre a la cámara. Aura verde y mote bajo el jugador que se maneja.
 - ↗ en el mando es ↗ en la pantalla, para pasar, mandar entradas, cambiar de defensor y nadar.
+
+### El borde y la grada
+
+- **Árbitro** que acompaña la jugada andando por el borde y señala lo que pita: hacia quién va el balón, exclusión, penalti (los
+  cinco dedos), gol y tarjetas.
+- **Emilio** de pie, siguiendo a los nuestros: grita, aplaude, protesta y celebra. Al otro lado, el técnico del rival.
+- **Banquillos** con los suplentes de verdad, su número y sus rasgos. Se levantan en los goles.
+- **Relojes de posesión** en las esquinas, además del marcador (arriba a la izquierda, como en la tele).
+- Grada por los cuatro lados: banderas, salta en los goles, se lleva las manos a la cabeza en los del rival. En los
+  entrenamientos, vacía.
 
 ## 4. Jugabilidad nueva (E3 y E4)
 

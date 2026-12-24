@@ -29,7 +29,7 @@ En el ordenador de Julián no hay `npm`: `node --run <guion>` hace lo mismo (Nod
 | `node --run typecheck` | `tsc --noEmit`. |
 | `node --run build` | datos → tipos → web (`dist/`) → HTML único (`dist/waterpolo.html`) → control de peso. |
 | `node --run preview` | Sirve `dist/` en `http://localhost:4173/iruna-stars-2/`. |
-| `node --run atletas` | Vuelve a dibujar a los jugadores (un minuto; ver `tools/atletas/LEEME.md`). Solo si cambian gestos o cuerpos. |
+| `node --run atletas` | Vuelve a dibujar a los jugadores y a la gente del borde (dos o tres minutos; ver `tools/atletas/LEEME.md`). Solo si cambian gestos o cuerpos. |
 
 Depuración: `F3` o `º`, `?debug=1` en la dirección, o cinco toques sobre la línea de versión del menú.
 `?pantalla=datos&pestana=equipo` abre una pantalla directamente (`laboratorio`, `penaltis&rival=<id>`,
@@ -49,8 +49,8 @@ versión publicada): `congelar()` para el reloj, `avanzar(segundos)` juega y pin
 `fondo` dan lo que se está jugando. El service worker de la versión publicada cachea la anterior: saltárselo.
 
 Escribir en la hoja de Julián: `python3 -I tools/datos/escribir-hoja.py datos/plantilla.ods valores.json copia.ods`
-cambia solo las celdas pedidas (barras 1–10 y *Rasgo* de la pestaña Jugadores, por dorsal) y conserva estilos y
-desplegables; comprobar la copia con el lector del juego (`tools/datos/leer-hoja.ts`) antes de sustituir la hoja, y
+cambia solo las celdas pedidas (barras 1–10, *Rasgo* y los cinco rasgos físicos de la pestaña Jugadores, por dorsal) y
+conserva estilos y desplegables (las columnas de rasgos las crea la primera vez); comprobar la copia con el lector del juego (`tools/datos/leer-hoja.ts`) antes de sustituir la hoja, y
 mirar que no exista `datos/.~lock.plantilla.ods#` (la tiene abierta). La hoja del II es una copia de la del I: desde
 el II, la buena es esta.
 
@@ -59,11 +59,12 @@ el II, la buena es esta.
 ```
 docs/GDD.md  GDD-II.md  diseño (no se edita sin consultar)     docs/PRUEBAS/   pruebas manuales por fase (E1…; F0–F5 son del I)
 datos/plantilla.ods    la hoja de Julián (.ods o .xlsx)        assets/         sus imágenes originales
-data/reglas.json  formaciones.json  tuning.json  provisional/  textos/         archivos del proyecto
+data/reglas.json  formaciones.json  tuning.json  gente.json  provisional/  textos/   archivos del proyecto (gente: cómo es Emilio)
 data/generado/rivales/ plantillas de rivales, congeladas y versionadas
 data/*.json, data/generado/{club,estado,reglas.ajustes}.json, data/generado/img/   GENERADOS, fuera de git
 tools/datos/           conversor: leer-hoja → convertir → fusionar → informe (pipeline.ts los encadena)
-tools/atletas/         taller de los dibujos: rig.js (esqueleto e IK), gestos.js (poses), hornear.js/.mjs (láminas)
+tools/atletas/         taller de los dibujos: rig.js (esqueleto e IK), gestos.js (poses en el agua), personas.js (gente del borde),
+                       hornear.js/.mjs (láminas)
 tools/rivales/  tools/imagenes/  tools/build/  tools/navegador/
 fuentes-3d/  herramientas/  muestras/   cuerpo CC0, three.js y muestras de la E0: solo en este ordenador, fuera de git
 src/core/              bucle de paso fijo 60 Hz, RNG con semilla, bus de eventos, curvas
@@ -72,14 +73,18 @@ src/sim/field.ts        geometría y coordenadas (x a lo largo, y hacia la grada
 src/sim/view.ts         ViewLens: cómo se ve la piscina en pantalla (del pad a la piscina y al revés); flatLens sin cámara
 src/sim/shooting/ duel/ attack/ match/ rules/ referee/    la simulación, igual que en el I
 src/input/             mando virtual (teclado, mando, táctil) y reconocedor de gestos
-src/render/camera.ts    cámara de la grada con perspectiva real (28°, 28 m); implementa ViewLens; fit() encuadra un rectángulo
-src/render/director.ts  todos los planos (ataque, contra, piscina entera, portería, repetición)
-src/render/arena.ts     piscina, borde, vallas, grada y paredes en un solo shader (un rayo por píxel)
+src/render/camera.ts    cámara con perspectiva real (28°): en la grada (28 m) o detrás del lanzador (`yaw` ±90°, 15 m); implementa
+                       ViewLens; fit()/fitFrom() encuadran un rectángulo; padInPool() gira el pad con ella
+src/render/director.ts  todos los planos (ataque, contra, piscina entera, portería, tiro claro, detrás del lanzador, repetición)
+src/render/arena.ts     piscina, borde, vallas y grada por los cuatro lados en un solo shader (un rayo por píxel)
+src/render/deck.ts      la gente del borde: árbitro, Emilio, técnico rival, banquillos y relojes; `DeckMind` decide (puro, con tests)
 src/render/anim.ts      qué gesto, dibujo y dirección toca a cada uno (puro, con tests); atlas.ts carga las láminas
 src/render/swimmer.ts   el muñeco (piel, barba, gorro, número, reflejo) y el balón; goals.ts porterías y redes (lines.ts)
 src/render/effects.ts   espuma, estelas, gotas y rótulos ¡PAM! ¡ZAS!; playview.ts lo junta y dibuja la información del agua
 src/render/duelsource.ts la tanda y el laboratorio como si fueran una jugada; backdrop.ts el partido de detrás de los menús
-src/render/atlas/       GENERADO por `atletas`, versionado: 2 láminas y sus medidas
+src/render/intro/       portada: timeline.ts (tiempos, reparto, sonidos), scene.ts (la jugada, con muñecos de verdad y sus cámaras),
+                       intro.ts (rótulos y cromos), art.ts (logo, cromo, cortinilla); src/app/intro.ts la monta y le pone sonido
+src/render/atlas/       GENERADO por `atletas`, versionado: 3 láminas y sus medidas
 src/app/session.ts     interfaz común de lo que se juega; play.ts (tanda y laboratorio), attack.ts (entrenamiento),
                        match.ts (partido y laboratorios de contraataque; banquillo y Emilio), replay.ts (repetición),
                        squad.ts (convocatoria), tutorial.ts y lessons.ts (Aprende a jugar)
@@ -134,14 +139,28 @@ src/persist/  src/ui/ (Preact)  src/debug/
 - Los jugadores se dibujan a 1,5 veces su tamaño (`BODY`), el balón y las porterías se levantan 1,3 (`LIFT`) y las láminas
   están dibujadas para 28° (`PITCH`): cambiar uno obliga a mirar los otros.
 - Zurdos y medio juego de direcciones son el espejo del dibujo; por eso el foco del taller está casi centrado.
-- Hasta la E2 los nuestros son todos iguales (sin inventar rasgos de personas reales); los rivales, inventados, sacan piel,
-  barba y complexión de su mote (`looksOf`).
+- Rasgos físicos (E2): Julián los marca en una página privada con botones (https://claude.ai/artifact/3J76G3sAhbkHoo3THa4odP,
+  colección `rasgos`, documentos `jugador-NN` y `emilio`); de ahí a la hoja con `escribir-hoja.py` (columnas Barba, Color de
+  barba, Piel, Complexión y Altura) y los de Emilio a `data/gente.json`. **Nunca deducirlos de las fotos**: lo que no esté marcado
+  sale con el aspecto neutro. Los rivales, inventados, los sacan de su mote (`inventLooks`). Los valores de la página y los de
+  `looksFrom` son los mismos: si se cambia uno, el otro también.
 - Quien tapa al jugador que manejas se vuelve transparente. La mira de tiro solo sale si tiras tú; la barra del rival se ve
   en juego (sirve para bloquear a tiempo), pero no en los penaltis.
 - Penaltis: el cuerpo del lanzador gira hacia el palo en el que piensa (`tell`): es la pista para el portero.
-- Portada de la E1: un partido real de la máquina contra sí misma, detrás del logo y de los menús; con 🔊, la música del I. La
-  intro del I (cromos, gol, Emilio) está en el primer commit («Base: copia del I») para rehacerla en la E2.
-- Pesos: HTML único ≤ 8 MB, JavaScript comprimido ≤ 400 KB, láminas de jugadores ≤ 2 de 2048 px y ≤ 1,5 MB.
+- Penaltis y tanda **desde detrás del lanzador** (E2): los palos son ← y →, ↑ es a bote y ↓ vaselina. La simulación sigue
+  hablando en ejes de la piscina: la sesión gira el pad con `camera.padInPool` antes de dárselo. El laboratorio se queda en la
+  grada, que es desde donde se tira en un partido. La cámara nunca gira a la vista: cambia de sitio por corte.
+- Repetición de gol desde dos sitios: la grada y detrás de quien tira (`repeticion` en `tuning.json`). La velocidad ya no va
+  multiplicada dos veces como en el I: 0,32 es de verdad un tercio.
+- Marcador arriba a la **izquierda**, como en la tele: el borde del fondo es del árbitro, los técnicos y los banquillos, que
+  van a tamaño natural (`PEOPLE`), no agrandados como los jugadores, para caber ahí. Acercar el plano del ataque los corta.
+- La gente del borde solo mira el partido (estado y eventos): si algo la hace fallar, el juego no lo nota. Emilio va siempre a
+  la izquierda del técnico rival, y los dos suben y bajan con la jugada, así nunca se cruzan.
+- Portada (E2): la del I (logo, sprint, «LOS STARS», gol del goleador de turno y Emilio; misma música y mismos tiempos) jugada
+  con los muñecos, las cámaras y el borde del II. Cada cromo cae encima de su muñeco. Detrás de los menús sigue el partido de la
+  máquina contra sí misma.
+- Pesos: HTML único ≤ 8 MB, JavaScript comprimido ≤ 400 KB, dibujos ≤ 3 láminas de 2048 px y ≤ 2,2 MB (en la E1 eran 2 y
+  1,5 MB; la tercera es la gente del borde y los gestos nuevos).
 
 ## Decisiones heredadas del I
 

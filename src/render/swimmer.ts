@@ -51,8 +51,9 @@ function dice(text: string): (n: number) => number {
   let h = 2166136261;
   for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
   return (n) => {
-    h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-    return h % n;
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) % n;
   };
 }
 

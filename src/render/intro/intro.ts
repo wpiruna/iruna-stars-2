@@ -70,8 +70,8 @@ export class IntroView {
   private time = 0;
   private pass = -1;
   private cast: ReturnType<typeof castFor<IntroPlayer>> = { cards: [], field: [], scorer: null };
-  /** With the music on, its clock (seconds of the intro); without it, time goes on by itself. */
-  clock: (() => number) | null = null;
+  /** With the music on, its clock (seconds of the intro; null if it is stopped); without it, time goes on by itself. */
+  clock: (() => number | null) | null = null;
 
   constructor(
     private readonly renderer: Renderer,
@@ -193,6 +193,14 @@ export class IntroView {
       .fill(0xffffff);
   }
 
+  /** Thrown away when the menu opens: with it go the photos and everything baked only for it. */
+  destroy(): void {
+    const own = [...this.textures.values(), this.rays.texture, this.speedLines.texture, this.glint.texture, this.emilioFace.texture];
+    this.view.destroy({ children: true });
+    for (const texture of new Set(own)) if (texture !== Texture.EMPTY && texture !== Texture.WHITE) texture.destroy(true);
+    this.textures.clear();
+  }
+
   // --- Frame loop ------------------------------------------------------------------------------------
 
   /** Seconds since the intro began (the music follows and leads it). */
@@ -214,7 +222,7 @@ export class IntroView {
 
   render(dt: number, profile: QualityProfile): void {
     const before = this.time;
-    this.time = Math.max(before, this.clock ? this.clock() : before + dt);
+    this.time = Math.max(before, this.clock?.() ?? before + dt);
     const { pass, t } = loopTime(this.time);
     const step = Math.min(0.1, this.time - before);
     if (pass !== this.pass) {

@@ -74,7 +74,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     if (!intro) return;
     stopMusic(0.8);
     stage.root.removeChild(intro.view.view);
-    intro.view.view.destroy({ children: true });
+    intro.view.destroy();
     intro = null;
     backdrop.visible = true;
   };
@@ -398,7 +398,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     if (session) session.render(alpha, elapsed / 1000, quality.profile);
     else if (intro) {
       intro.view.render(elapsed / 1000, quality.profile);
-      intro.audio.update();
+      if (!intro.audio.update()) ui.set({ introMusic: false });
     } else backdrop.render(alpha, elapsed / 1000, quality.profile);
     stage.render();
 

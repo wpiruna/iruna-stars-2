@@ -68,6 +68,8 @@ export class IntroAudio {
   private starting = false;
   private on = false;
   private last = 0;
+  /** Frames in a row with the sound stopped from outside (a call, a browser that does not let it start). */
+  private stalled = 0;
   private readonly passed: IntroCue[] = [];
 
   constructor(
@@ -92,7 +94,8 @@ export class IntroAudio {
     this.starting = false;
     this.on = true;
     this.last = started.position + MUSIC_OFFSET;
-    this.intro.clock = () => started.position + MUSIC_OFFSET + Math.max(0, mix.context.currentTime - started.at);
+    this.stalled = 0;
+    this.intro.clock = () => (mix.context.state === 'running' ? started.position + MUSIC_OFFSET + Math.max(0, mix.context.currentTime - started.at) : null);
     this.sfx.startAmbience({ crowd: true });
     return true;
   }
@@ -105,11 +108,20 @@ export class IntroAudio {
     this.intro.clock = null;
   }
 
-  /** Every frame, after the intro has moved: the moments it has passed make their sound. */
-  update(): void {
-    if (!this.on) return;
+  /**
+   * Every frame, after the intro has moved: the moments it has passed make their sound. Returns
+   * false if the sound has been cut from outside: the picture goes on alone.
+   */
+  update(): boolean {
+    if (!this.on) return true;
+    this.stalled = this.sfx.mix?.context.state === 'running' ? 0 : this.stalled + 1;
+    if (this.stalled > 45) {
+      this.stop(0);
+      return false;
+    }
     for (const cue of cuesBetween(this.last, this.intro.now, this.passed)) this.play(cue);
     this.last = this.intro.now;
+    return true;
   }
 
   private play(cue: IntroCue): void {

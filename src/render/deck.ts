@@ -413,6 +413,8 @@ interface Leaving {
   player: Player;
   team: TeamSide;
   walk: Walker;
+  /** How many of his team were already out before him. */
+  place: number;
 }
 
 export class DeckView {
@@ -427,6 +429,7 @@ export class DeckView {
   private readonly clocks: ClockView[];
   /** Sent off for good: from the corner of the pool to the end of his bench. */
   private readonly leaving: Leaving[] = [];
+  private readonly gone: [number, number] = [0, 0];
   private readonly from: Projected = { x: 0, y: 0, k: 1 };
   private readonly to: Projected = { x: 0, y: 0, k: 1 };
   private time = 0;
@@ -471,7 +474,7 @@ export class DeckView {
     const view = new PersonView(this.renderer);
     view.dress(this.swimsuit(player, team));
     this.people.addChild(view.view);
-    this.leaving.push({ view, player, team, walk: new Walker(Math.min(this.field.length + 1, Math.max(-1, x)), 1.15) });
+    this.leaving.push({ view, player, team, walk: new Walker(Math.min(this.field.length + 1, Math.max(-1, x)), 1.15), place: this.gone[team]++ });
   }
 
   private swimsuit(player: Player, team: TeamSide): Dress {
@@ -500,7 +503,8 @@ export class DeckView {
     this.furniture.end();
     for (let i = this.leaving.length - 1; i >= 0; i--) {
       const l = this.leaving[i] as Leaving;
-      const to = this.seatX(l.team, SEATS - 0.2);
+      // One after another at the far end of the bench.
+      const to = this.seatX(l.team, SEATS + l.place);
       l.walk.step(dt, to);
       const there = Math.abs(l.walk.x - to) < 0.2;
       if (there) l.view.place(camera, to, BENCH_Y + 0.05, 'suplente-sentado', Math.floor(this.time * 1.6) % 4, 0);
@@ -545,7 +549,7 @@ export class DeckView {
 
   private plank(camera: Camera, team: TeamSide): void {
     const a = this.seatX(team, -0.6);
-    const b = this.seatX(team, SEATS - 0.4);
+    const b = this.seatX(team, SEATS - 0.4 + this.gone[team]);
     for (let i = 0; i < 3; i++) {
       const x = a + (b - a) * (0.08 + i * 0.42);
       this.bar(camera, x, x, 0, 0.5, 0.14, 0x0a1230);

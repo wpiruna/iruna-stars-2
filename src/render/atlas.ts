@@ -5,16 +5,18 @@
  */
 import { ImageSource, Rectangle, Texture } from 'pixi.js';
 import type { Drawing } from './anim';
-import data from './atlas/jugadores.json';
+import dataUrl from './atlas/jugadores.json?url';
 
 const PAGES = import.meta.glob<string>('./atlas/jugadores-*.webp', { eager: true, query: '?url', import: 'default' });
 
-/** Pixels of the drawings per metre. */
-export const DRAWN_SCALE = data.scale;
+type Data = typeof import('./atlas/jugadores.json');
+
+/** Pixels of the drawings per metre (known once the pages are loaded, like everything else here). */
+export let DRAWN_SCALE = 1;
 /** The part under the water is stored smaller. */
-export const UNDER_SCALE = data.under;
+export let UNDER_SCALE = 1;
 /** Pixels per metre of the people on the deck. */
-export const DECK_SCALE = data.deck.scale;
+export let DECK_SCALE = 1;
 
 export interface Layer {
   texture: Texture;
@@ -73,7 +75,12 @@ const load = (url: string): Promise<HTMLImageElement> =>
 export async function loadAtlas(): Promise<void> {
   if (pictures) return;
   const urls = Object.keys(PAGES).sort().map((key) => PAGES[key] as string);
-  const sources = (await Promise.all(urls.map(load))).map((resource) => new ImageSource({ resource, scaleMode: 'linear' }));
+  // The measures travel as a file of their own: out of the code, and read faster.
+  const [data, images] = await Promise.all([fetch(dataUrl).then((r) => r.json() as Promise<Data>), Promise.all(urls.map(load))]);
+  DRAWN_SCALE = data.scale;
+  UNDER_SCALE = data.under;
+  DECK_SCALE = data.deck.scale;
+  const sources = images.map((resource) => new ImageSource({ resource, scaleMode: 'linear' }));
   const layer = (raw: Box | undefined): Layer | null => {
     if (!raw) return null;
     const [page = 0, x = 0, y = 0, w = 1, h = 1, ox = 0, oy = 0] = raw;
