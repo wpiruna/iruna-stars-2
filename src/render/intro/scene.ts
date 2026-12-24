@@ -361,6 +361,8 @@ export class IntroScene implements ViewSource {
     // The defender's arm, too late.
     (this.theirs[RD] as Swimmer).armUp = bump(span(t, 13.9, 14.9));
     if (now(BEATS.emilio[0] + 0.15)) {
+      // The referee is not part of this one: there is a cut, so he can already be at the other end.
+      if (play.deck) play.deck.mind.referee.x = this.goal.x - 4.4;
       play.deck?.mind.president.act({ gesture: 'grita', seconds: 2.6 });
       play.deck?.mind.coaches[0].act({ gesture: 'aplaude', seconds: 2.6 });
     }

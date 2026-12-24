@@ -44,6 +44,8 @@ export interface BrainView {
   directShot: boolean;
   /** Attacking with a man more (6x5). */
   manUp: boolean;
+  /** The centre has got to his place in front of the goal (just settled, he is still swimming there). */
+  centreReady: boolean;
   /** The centre's duel, when the one with the ball is the centre. */
   post: { readonly post: number; readonly holding: number; readonly turned: boolean } | null;
 }
@@ -65,6 +67,12 @@ export class Brain {
   private waits = 0;
   /** The centre has already thought of holding on with this ball. */
   private heldOn = false;
+  /** He has already seen that his centre has won the place. */
+  private sawCentre = false;
+  /** He has already thought of sending him for it. */
+  private askedCentre = false;
+  /** When he got the ball. */
+  private since = 0;
   private readonly style: MatchTuning['ia']['estilos'][keyof MatchTuning['ia']['estilos']];
   private readonly level: MatchTuning['ia']['dificultad'][Difficulty];
 
@@ -114,7 +122,8 @@ export class Brain {
       this.holder = v.holder;
       this.actAt = v.time + this.delayFor(v);
       this.waits = 0;
-      this.heldOn = false;
+      this.heldOn = this.sawCentre = this.askedCentre = false;
+      this.since = v.time;
       // Sometimes, while holding, send a team-mate on a drive (rápido more often).
       const p = this.t.ia.probEntrada * this.style.entrada;
       this.driveAt = v.phase === 'positional' && !v.manUp && !v.mustPass && !v.holder.keeper && this.rng.chance(p) ? v.time + (this.actAt - v.time) * 0.35 : -1;
@@ -122,18 +131,27 @@ export class Brain {
 
     if (this.driveAt >= 0 && v.time >= this.driveAt) {
       this.driveAt = -1;
-      // Now and then it is the centre who goes for the inside water instead.
-      const boya = v.world.boya;
-      if (boya && boya !== v.holder && v.world.post < this.t.ia.lucha.hasta && this.rng.chance(this.t.ia.lucha.prob)) {
-        this.actAt = Math.max(this.actAt, v.time + 0.9);
-        return { type: 'drive', driver: boya };
-      }
       const options = v.world.teammates.filter((m) => !m.keeper && m !== v.world.boya && !v.world.drives.has(m));
       if (options.length > 0 && v.drivesActive < 2) {
         // Leave time for the drive to develop before deciding.
         this.actAt = Math.max(this.actAt, v.time + 1.1);
         return { type: 'drive', driver: this.rng.pick(options) };
       }
+    }
+    // Once with each one who has the ball, the centre may go for the inside water.
+    const boya = v.world.boya;
+    const l = this.t.ia.lucha;
+    if (!this.askedCentre && v.centreReady && boya && boya !== v.holder && !v.holder.keeper && !v.mustPass && v.world.post < l.hasta && v.time > this.since + 0.3) {
+      this.askedCentre = true;
+      if (this.rng.chance(l.prob)) {
+        this.actAt = Math.max(this.actAt, v.time + 0.95);
+        return { type: 'drive', driver: boya };
+      }
+    }
+    // The centre has just won his place: the ball goes in now, not when the turn comes.
+    if (!this.sawCentre && v.centreReady && boya && boya !== v.holder && v.world.post >= this.t.ia.boya.ya) {
+      this.sawCentre = true;
+      this.actAt = Math.min(this.actAt, v.time + 0.2 + this.level.reaccion);
     }
     if (v.time < this.actAt) return { type: 'none' };
 
@@ -153,8 +171,7 @@ export class Brain {
         : late
           ? ia.umbralTiroFinal
           : ia.umbralTiro * this.style.umbralTiro * (v.manUp ? this.t.superioridad.umbralTiro : 1);
-      if (v.goalChance(v.holder) >= threshold) return this.shoot(v);
-      // The centre with his man behind him: hold on and let him foul.
+      // The centre with his man behind him: sometimes, hold on and let him foul.
       if (v.post) {
         if (v.post.holding >= 0) return { type: 'none' };
         const a = ia.aguantar;
@@ -166,6 +183,7 @@ export class Brain {
           }
         }
       }
+      if (v.goalChance(v.holder) >= threshold) return this.shoot(v);
     }
     let best: PassCandidate | null = null;
     let bestValue = -Infinity;
@@ -175,7 +193,8 @@ export class Brain {
       const drive = v.world.drives.get(mate);
       let value = v.goalChance(mate) - c.risk * ia.pesoRiesgo + this.rng.gauss() * this.noise(v);
       if (drive?.free) value += 0.25;
-      if (mate === v.world.boya && v.world.post > 0.3) value += 0.1;
+      // A centre who has won his place is what everybody in the pool is looking for.
+      if (mate === v.world.boya && v.centreReady && v.world.post > ia.boya.desde) value += ia.boya.valor;
       if (mate === this.lastPasser) value -= 0.1;
       if (value > bestValue) {
         bestValue = value;

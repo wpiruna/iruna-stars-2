@@ -45,8 +45,11 @@ describe('la gente del borde', () => {
     for (const g of ['espera', 'anda'] as const) for (const who of ['arbitro', 'tecnico']) expect(frames(`${who}-${g}`)).toBe(g === 'anda' ? 8 : 4);
     for (const g of ['pita', 'senala', 'penalti', 'tarjeta']) expect(frames(`arbitro-${g}`)).toBe(2);
     expect(frames('arbitro-expulsa')).toBe(4);
-    for (const g of ['grita', 'protesta', 'aplaude']) expect(frames(`tecnico-${g}`)).toBe(4);
-    expect(frames('tecnico-celebra')).toBe(6);
+    for (const who of ['tecnico', 'entrenadora']) {
+      for (const g of ['espera', 'grita', 'protesta', 'aplaude']) expect(frames(`${who}-${g}`)).toBe(4);
+      expect(frames(`${who}-anda`)).toBe(8);
+      expect(frames(`${who}-celebra`)).toBe(6);
+    }
     for (const [g, n] of [['sentado', 4], ['aplaude', 4], ['celebra', 6], ['anda', 8]] as const) expect(frames(`suplente-${g}`)).toBe(n);
   });
 
@@ -90,17 +93,19 @@ describe('la gente del borde', () => {
     }
   });
 
-  it('un gol nuestro levanta a nuestro banquillo y a Emilio; uno suyo, a los otros', () => {
+  it('un gol nuestro levanta a nuestro banquillo, a Miriam y a Emilio; uno suyo, a los otros', () => {
     const { mind } = deck();
     mind.onEvent({ type: 'goal', side: 0 } as { type: string });
     mind.step(DT);
     expect(mind.up[0]).toBeGreaterThan(3);
     expect(mind.up[1]).toBe(0);
     expect(mind.coaches.map((c) => c.gesture)).toEqual(['celebra', 'protesta']);
+    expect(mind.president.gesture).toBe('celebra');
     mind.onEvent({ type: 'goal', side: 1 } as { type: string });
     mind.step(DT);
     expect(mind.up[0]).toBe(0);
     expect(mind.coaches.map((c) => c.gesture)).toEqual(['protesta', 'celebra']);
+    expect(mind.president.gesture).toBe('protesta');
   });
 
   it('nadie da pasitos: si le falta poco, se queda donde está', () => {

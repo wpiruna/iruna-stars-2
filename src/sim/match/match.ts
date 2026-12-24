@@ -654,6 +654,14 @@ export class Match {
     return att.field.find((s) => s.slot === 'boya') ?? null;
   }
 
+  /**
+   * He is the centre and he is where a centre fights: in front of the goal. Still swimming there with
+   * the ball he is one more, facing it, who can break away and shoot like anybody.
+   */
+  private atPost(s: Swimmer): boolean {
+    return s === this.boya && toGoal(this.sides[s.team].attacks, s.pos).distance <= this.t.boya.enElSitio;
+  }
+
   /** Their centre while he is still swimming to his spot (just settled, or a new centre). */
   private centreComingIn(): Swimmer | null {
     const boya = this.boya;
@@ -952,7 +960,7 @@ export class Match {
     // With the arm up, and with the ball in the centre, the same controls do other things.
     if (context === 'attack' || context === 'carry') {
       if (this.charging) this.padMode = 'aim';
-      else if (context === 'attack' && this.ball.holder && this.ball.holder === this.boya) this.padMode = 'centre';
+      else if (context === 'attack' && this.ball.holder && this.atPost(this.ball.holder)) this.padMode = 'centre';
     }
     if (this.phase === 'penalty' && this.penalty) {
       this.padMode = this.sides[this.penalty.side].human ? 'shoot' : this.sides[(1 - this.penalty.side) as TeamSide].human ? 'save' : 'none';
@@ -1720,7 +1728,7 @@ export class Match {
       a.speedScale = 0.3;
     }
     const best = this.preview?.best;
-    if (a === this.boya && !this.centre.turned) {
+    if (this.atPost(a) && !this.centre.turned) {
       // With his back to the goal until he turns, whoever he is looking at.
       a.desiredFacing = angleTo(goal, a.pos);
       return;
@@ -1768,7 +1776,7 @@ export class Match {
       d.speedScale = 1;
       return;
     }
-    if (m === boya && (m !== holder || !this.centre.turned)) {
+    if (m === boya && (m !== holder || (this.atPost(m) && !this.centre.turned))) {
       const distance = this.t.boya.distanciaDefensor;
       const behind = dir(m.pos, goal);
       const front = dir(m.pos, ballXY);
@@ -1776,7 +1784,7 @@ export class Match {
       const { lean } = this.centre;
       let side = norm({ x: -front.y, y: front.x });
       if (lean !== 0 ? side.y * lean < 0 : dot(side, dir(m.pos, d.pos)) < 0) side = { x: -side.x, y: -side.y };
-      const most = lean === 0 ? 1 : this.t.boya.lado.asomado;
+      const most = lean === 0 ? 1 : lerp(this.t.boya.lado.asomado, 1, this.post * this.post);
       const blend = norm(this.post >= 0 ? lerp2(side, behind, Math.min(most, this.post)) : lerp2(side, front, Math.min(most, -this.post)));
       const current = Math.atan2(d.pos.y - m.pos.y, d.pos.x - m.pos.x);
       let delta = Math.atan2(blend.y, blend.x) - current;
@@ -1920,7 +1928,7 @@ export class Match {
           break;
         case 'select':
           // The centre with the ball: the direction is the side he turns to, not a team-mate.
-          if (holder && holder === this.boya) {
+          if (holder && this.atPost(holder)) {
             if (!this.charging) this.turnTo(holder, this.sideOfPad(holder, intent), events);
           } else this.selection = holder && att ? this.selectFor(holder, { x: intent.x, y: intent.y }) : null;
           break;
@@ -1928,7 +1936,7 @@ export class Match {
           this.selection = null;
           break;
         case 'order':
-          if (holder && holder !== this.boya) this.order(holder, { x: intent.x, y: intent.y }, events);
+          if (holder && !this.atPost(holder)) this.order(holder, { x: intent.x, y: intent.y }, events);
           this.selection = null;
           break;
         case 'push': {
@@ -1937,7 +1945,7 @@ export class Match {
           break;
         }
         case 'skillHold':
-          if (holder && holder === this.boya && !this.charging) this.holdOn(holder, events);
+          if (holder && this.atPost(holder) && !this.charging) this.holdOn(holder, events);
           break;
         case 'skillHoldEnd':
           this.centre.holding = -1;
@@ -2213,7 +2221,8 @@ export class Match {
       mustPass: this.mustPass === holder || holder.keeper,
       directShot: this.noShot === holder && this.time < this.directUntil,
       manUp: this.manUpOf(att) > 0,
-      post: holder === this.boya ? this.centre : null,
+      centreReady: this.boya !== null && this.atPost(this.boya),
+      post: this.atPost(holder) ? this.centre : null,
     });
     switch (action.type) {
       case 'pass':
@@ -2252,7 +2261,7 @@ export class Match {
     const keeper = this.sides[(1 - team) as TeamSide].keeperBody;
     const shotT = this.setup.shot;
     const b = this.t.boya.presion;
-    const pressure = shooter === this.boya ? lerp(b.rosca.perdida, b.rosca.ganada, (this.post + 1) / 2) : Math.max(this.shotPressure(shooter), shooter.contactPressure);
+    const pressure = this.atPost(shooter) ? lerp(b.rosca.perdida, b.rosca.ganada, (this.post + 1) / 2) : Math.max(this.shotPressure(shooter), shooter.contactPressure);
     const samples = this.m.ia.muestrasTiro;
     const style = styleOf({ from: shooter.pos, goal, leftHanded: shooter.player.hand === 'left', backToGoal: false, quick: false, sweet: true, side: 1, mode: 'direct', pressure }, shotT.estilos);
     const boost = boostOf(style, shotT.estilos);
@@ -2269,7 +2278,7 @@ export class Match {
       if (plan.landing === 'onTarget') sum += 1 - estimateSave(plan, keeper.profile, { u: keeper.u, set: 1, rushed: this.rushOf(keeper, shooter), surprise: boost.surprise + this.lateness(keeper) }, 'open', this.setup.keeperTuning).probability;
       else if (plan.landing === 'post' || plan.landing === 'bar') sum += shotT.paloYDentro * 0.5;
     }
-    return (sum / samples) * (shooter === this.boya && !this.centre.turned ? 1 - this.smothered(shooter) : 1);
+    return (sum / samples) * (this.atPost(shooter) && !this.centre.turned ? 1 - this.smothered(shooter) : 1);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -2471,6 +2480,11 @@ export class Match {
 
   /** The centre goes for the inside water. A human says to which side with the pad. */
   private fight(boya: Swimmer, events: MatchEvent[] = []): void {
+    // Still on his way: there is no place to fight for yet.
+    if (!this.atPost(boya)) {
+      events.push({ type: 'noDrive', at: { ...boya.pos } });
+      return;
+    }
     const defender = this.defenderOf(boya);
     const human = this.sides[boya.team].human;
     if (!this.centre.startPush(this.time, this.centreStrength(boya, defender), human)) return;
@@ -2486,13 +2500,13 @@ export class Match {
 
   /** The centre keeps the ball on the water with his body in between, for his man to foul him. */
   private holdOn(boya: Swimmer, events: MatchEvent[]): void {
-    if (boya !== this.boya || this.centre.holding >= 0 || this.centre.turn || this.centre.turned) return;
+    if (!this.atPost(boya) || this.centre.holding >= 0 || this.centre.turn || this.centre.turned) return;
     this.centre.holding = 0;
     events.push({ type: 'shield', who: boya });
   }
 
   private skill(holder: Swimmer, events: MatchEvent[]): void {
-    if (holder === this.boya) {
+    if (this.atPost(holder)) {
       this.turnTo(holder, null, events);
       return;
     }
@@ -2571,7 +2585,7 @@ export class Match {
     this.carrySwim = null;
     this.centre.holding = -1;
     events.push({ type: 'chargeStart', who: holder });
-    if (holder === this.boya && !this.centre.turned) {
+    if (this.atPost(holder) && !this.centre.turned) {
       // He turns to shoot: a human to the post he points at, the AI to the one it has chosen.
       this.turnTo(holder, null, events);
       return;
@@ -2598,7 +2612,7 @@ export class Match {
     c.charge = clamp(c.time / t.segundosCarga, 0, 1);
     // A fake: the arm comes down half way and goes up again.
     c.shooter.rise = c.time < 0 ? 0.75 + 0.25 * Math.cos((c.time / this.t.amago.duracion) * Math.PI * 2) : c.fakes > 0 ? 1 : clamp(c.time / t.segundosSubida, 0, 1);
-    const back = c.shooter === this.boya && !this.centre.turned;
+    const back = this.atPost(c.shooter) && !this.centre.turned;
     c.shooter.desiredFacing = angleTo(back ? goal : c.shooter.pos, back ? c.shooter.pos : goal);
     c.shooter.target = { ...c.shooter.pos };
     if (this.armStolen(c, events)) return;
@@ -2736,8 +2750,8 @@ export class Match {
     const shotTuning = this.setup.shot;
     const quick = c.time < shotTuning.segundosTiroRapido && c.fakes === 0;
     let pressure = Math.max(this.shotPressure(shooter), shooter.contactPressure);
-    const back = shooter === this.boya && !this.centre.turned;
-    if (shooter === this.boya) {
+    const back = this.atPost(shooter) && !this.centre.turned;
+    if (this.atPost(shooter)) {
       const b = this.t.boya.presion;
       const fooled = this.time < (this.defenderOf(shooter)?.fooledUntil ?? 0);
       pressure = quick ? lerp(b.rosca.perdida, b.rosca.ganada, (this.post + 1) / 2) : this.centre.turned || fooled ? b.ganada : b.perdida;

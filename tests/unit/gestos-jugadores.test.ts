@@ -22,6 +22,7 @@ describe('gestos de los jugadores', () => {
   it('siempre hay dibujo, haga lo que haga y mire donde mire', () => {
     const states: Partial<AnimInput>[] = [
       {}, { vx: 1.6 }, { vx: -1.2, vy: 1 }, { vx: 1.5, holding: true }, { holding: true }, { holding: true, rise: 0.4 }, { holding: true, rise: 1 },
+      { holding: true, shielding: true }, { pushing: 1, struggle: 1 }, { pushing: -1, struggle: 1 },
       { armUp: 0.5 }, { armUp: 1 }, { struggle: 1 }, { cheering: true }, { defending: true, rivalNear: 0.9, rivalAngle: 2 }, { incoming: 0.2 }, { incoming: 0.02 },
       { keeper: { stretch: 0, way: 0, facing: 1, hands: 0.7 } }, { keeper: { stretch: 0.5, way: 1, facing: 1, hands: 0.7 } }, { keeper: { stretch: 0.5, way: -1, facing: 1, hands: 0.1 } },
       { keeper: { stretch: 0.5, way: 1, facing: -1, hands: 0.1 } }, { keeper: { stretch: 0, way: 0, facing: -1, hands: 0.7 }, holding: true },
@@ -30,9 +31,10 @@ describe('gestos de los jugadores', () => {
     for (const state of states) {
       for (let k = 0; k < 16; k++) {
         for (const leftHanded of [false, true]) {
-          for (const kind of [null, 'pass', 'shoot'] as const) {
+          for (const kind of [null, 'pass', 'shoot', 'sweep', 'backhand', 'fake'] as const) {
             const a = new Animator(k / 16);
-            if (kind && !state.keeper) a.release(kind);
+            if (kind === 'fake') a.fake();
+            else if (kind && !state.keeper) a.release(kind);
             else if (state.keeper && kind === 'pass') a.leap();
             else if (kind === null) a.react(leftHanded ? 'fist' : 'protest', 0.8);
             if (k % 3 === 0) a.spin(1);
@@ -82,6 +84,32 @@ describe('gestos de los jugadores', () => {
     const after = play(a, {}, 0.6);
     expect(after[0]?.move).toBe('shoot');
     expect(last(after).move).toBe('float');
+  });
+
+  it('amago: arma el brazo, empieza a soltarlo y vuelve atrás, sin perder el balón', () => {
+    const a = new Animator();
+    play(a, { holding: true, rise: 1 }, 0.3);
+    a.fake();
+    const seen = play(a, { holding: true, rise: 1 }, 0.6);
+    expect(seen.some((d) => d.move === 'shoot')).toBe(true);
+    expect(last(seen)).toMatchObject({ move: 'charge', frame: FRAMES.charge - 1 });
+    // The drawings of the whip that it uses still have the ball in the hand.
+    for (const d of seen) expect((drawings[key(d)] as unknown[])[5]).not.toBe(0);
+  });
+
+  it('el boya: aguanta de espaldas, empuja hacia el lado que se le dice y tira de rosca o de revés', () => {
+    // Facing left (his back to the goal on the right): −1 is up on the screen, his right-hand side.
+    const back = { facing: Math.PI, struggle: 1 };
+    expect(last(play(new Animator(), { ...back, holding: true, shielding: true }, 0.5)).move).toBe('shield');
+    const up = last(play(new Animator(), { ...back, pushing: -1 }, 0.5));
+    const down = last(play(new Animator(), { ...back, pushing: 1 }, 0.5));
+    expect(up.move).toBe('shove');
+    expect(up.mirror).not.toBe(down.mirror);
+    for (const shot of ['sweep', 'backhand'] as const) {
+      const a = new Animator();
+      a.release(shot);
+      expect(play(a, { facing: Math.PI }, 0.2).every((d) => d.move === shot && !d.mirror)).toBe(true);
+    }
   });
 
   it('un zurdo tira con la izquierda: el dibujo del diestro, en espejo', () => {

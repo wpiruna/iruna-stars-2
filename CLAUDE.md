@@ -7,7 +7,8 @@ Léelos antes de tocar jugabilidad.
 
 Se trabaja por fases (GDD-II §2). Cada fase termina jugable, publicada y con su lista de pruebas en
 `docs/PRUEBAS/En.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
-Fase actual: **E2 (ambiente y cuerpos vivos)**, en curso. E1 aprobada el 24-12-2026 («va fluido y está bien»). E0 (las tres muestras)
+Fase actual: **E3 (atacar: amagos, tiros y boya)**, en curso. E2 aprobada el 24-12-2026 (a falta de los rasgos de cada uno, que
+Julián marcará más adelante); E1, el mismo día («va fluido y está bien»). E0 (las tres muestras)
 aprobada el 23-12-2026: Julián eligió el aspecto **cómic** y lee bien los números.
 
 Publicado en <https://wpiruna.github.io/iruna-stars-2/> desde el repositorio público `wpiruna/iruna-stars-2`.
@@ -26,6 +27,7 @@ En el ordenador de Julián no hay `npm`: `node --run <guion>` hace lo mismo (Nod
 | `node --run rivales -- --regenerar <id>` | Rehace la plantilla guardada de un rival (`--todos` para todas). |
 | `node --run test` | Vitest (minuto y medio). |
 | `node --run sim -- partidos=60` | Partidos IA contra IA sin pantalla: comprueba que terminan y da el equilibrio (goles, tiros, pérdidas, tiempo por fase, faltas, exclusiones, penaltis, tarjetas y cifras por árbitro; `arbitro=<id>` fija uno; `nuestro=1` juega nuestro equipo contra cada rival). |
+| `node_modules/.bin/tsx tools/sim/ataque.ts 400 boya` | Cuánto vale cada forma de atacar para quien juega (gol, tapón, pérdida), con un guion que hace siempre lo mismo; el segundo dato filtra por nombre. |
 | `node --run typecheck` | `tsc --noEmit`. |
 | `node --run build` | datos → tipos → web (`dist/`) → HTML único (`dist/waterpolo.html`) → control de peso. |
 | `node --run preview` | Sirve `dist/` en `http://localhost:4173/iruna-stars-2/`. |
@@ -59,7 +61,7 @@ el II, la buena es esta.
 ```
 docs/GDD.md  GDD-II.md  diseño (no se edita sin consultar)     docs/PRUEBAS/   pruebas manuales por fase (E1…; F0–F5 son del I)
 datos/plantilla.ods    la hoja de Julián (.ods o .xlsx)        assets/         sus imágenes originales
-data/reglas.json  formaciones.json  tuning.json  gente.json  provisional/  textos/   archivos del proyecto (gente: cómo es Emilio)
+data/reglas.json  formaciones.json  tuning.json  gente.json  provisional/  textos/   archivos del proyecto (gente: cómo son Miriam y Emilio)
 data/generado/rivales/ plantillas de rivales, congeladas y versionadas
 data/*.json, data/generado/{club,estado,reglas.ajustes}.json, data/generado/img/   GENERADOS, fuera de git
 tools/datos/           conversor: leer-hoja → convertir → fusionar → informe (pipeline.ts los encadena)
@@ -71,22 +73,25 @@ src/core/              bucle de paso fijo 60 Hz, RNG con semilla, bus de eventos
 src/data/              schema.ts (zod, claves en castellano) → model.ts (tipos en inglés) → load.ts
 src/sim/field.ts        geometría y coordenadas (x a lo largo, y hacia la grada, z altura)
 src/sim/view.ts         ViewLens: cómo se ve la piscina en pantalla (del pad a la piscina y al revés); flatLens sin cámara
-src/sim/shooting/ duel/ attack/ match/ rules/ referee/    la simulación, igual que en el I
+src/sim/shooting/ duel/ attack/ match/ rules/ referee/    la simulación, la del I más lo de la E3:
+  attack/fakes.ts        amagos: quién pica y cómo se gastan (puro)   attack/styles.ts  qué tiro sale según quién y desde dónde (puro)
+  match/centre.ts        duelo del boya por lados: empujar, girar, aguantar (`CentreDuel`)
+  attack/drill.ts        el entrenamiento: una fachada del partido con `MatchSetup.training` (sin árbitro, una y otra vez)
 src/input/             mando virtual (teclado, mando, táctil) y reconocedor de gestos
 src/render/camera.ts    cámara con perspectiva real (28°): en la grada (28 m) o detrás del lanzador (`yaw` ±90°, 15 m); implementa
                        ViewLens; fit()/fitFrom() encuadran un rectángulo; padInPool() gira el pad con ella
 src/render/director.ts  todos los planos (ataque, contra, piscina entera, portería, tiro claro, detrás del lanzador, repetición)
 src/render/arena.ts     piscina, borde, vallas y grada por los cuatro lados en un solo shader (un rayo por píxel)
-src/render/deck.ts      la gente del borde: árbitro, Emilio, técnico rival, banquillos y relojes; `DeckMind` decide (puro, con tests)
+src/render/deck.ts      la gente del borde: árbitro, Miriam, técnico rival, banquillos con Emilio al lado, y relojes; `DeckMind` decide (puro, con tests)
 src/render/anim.ts      qué gesto, dibujo y dirección toca a cada uno (puro, con tests); atlas.ts carga las láminas
 src/render/swimmer.ts   el muñeco (piel, barba, gorro, número, reflejo) y el balón; goals.ts porterías y redes (lines.ts)
 src/render/effects.ts   espuma, estelas, gotas y rótulos ¡PAM! ¡ZAS!; playview.ts lo junta y dibuja la información del agua
 src/render/duelsource.ts la tanda y el laboratorio como si fueran una jugada; backdrop.ts el partido de detrás de los menús
 src/render/intro/       portada: timeline.ts (tiempos, reparto, sonidos), scene.ts (la jugada, con muñecos de verdad y sus cámaras),
                        intro.ts (rótulos y cromos), art.ts (logo, cromo, cortinilla); src/app/intro.ts la monta y le pone sonido
-src/render/atlas/       GENERADO por `atletas`, versionado: 3 láminas y sus medidas
+src/render/atlas/       GENERADO por `atletas`, versionado: 4 láminas, sus medidas y el retrato de Miriam
 src/app/session.ts     interfaz común de lo que se juega; play.ts (tanda y laboratorio), attack.ts (entrenamiento),
-                       match.ts (partido y laboratorios de contraataque; banquillo y Emilio), replay.ts (repetición),
+                       match.ts (partido y laboratorios de contraataque; banquillo y Miriam), replay.ts (repetición),
                        squad.ts (convocatoria), tutorial.ts y lessons.ts (Aprende a jugar)
 src/audio/sfx.ts       efectos sintetizados y ambiente; app/ambience.ts cuánto nadan; music.ts la música de la portada
 src/persist/  src/ui/ (Preact)  src/debug/
@@ -154,13 +159,42 @@ src/persist/  src/ui/ (Preact)  src/debug/
   multiplicada dos veces como en el I: 0,32 es de verdad un tercio.
 - Marcador arriba a la **izquierda**, como en la tele: el borde del fondo es del árbitro, los técnicos y los banquillos, que
   van a tamaño natural (`PEOPLE`), no agrandados como los jugadores, para caber ahí. Acercar el plano del ataque los corta.
-- La gente del borde solo mira el partido (estado y eventos): si algo la hace fallar, el juego no lo nota. Emilio va siempre a
+- La gente del borde solo mira el partido (estado y eventos): si algo la hace fallar, el juego no lo nota. Miriam va siempre a
   la izquierda del técnico rival, y los dos suben y bajan con la jugada, así nunca se cruzan.
 - Portada (E2): la del I (logo, sprint, «LOS STARS», gol del goleador de turno y Emilio; misma música y mismos tiempos) jugada
   con los muñecos, las cámaras y el borde del II. Cada cromo cae encima de su muñeco. Detrás de los menús sigue el partido de la
   máquina contra sí misma.
-- Pesos: HTML único ≤ 8 MB, JavaScript comprimido ≤ 400 KB, dibujos ≤ 3 láminas de 2048 px y ≤ 2,2 MB (en la E1 eran 2 y
-  1,5 MB; la tercera es la gente del borde y los gestos nuevos).
+- Pesos: HTML único ≤ 8 MB, JavaScript comprimido ≤ 400 KB, dibujos ≤ 4 láminas de 2048 px y ≤ 2,4 MB (en la E1 eran 2 y
+  1,5 MB; la tercera es la gente del borde y la cuarta, Miriam y los gestos del boya).
+- **Miriam es la entrenadora** (Julián, 24-12-2026): piel clara, pelo oscuro con coleta, camiseta azul del equipo y shorts negros. Tiene
+  cuerpo propio (`cuerpo-mujer` del mismo paquete CC0; la coleta la hace `rig.js`) y sus dibujos `entrenadora-*`. Sustituye a Emilio en
+  el borde, los bocadillos, los tiempos muertos, el descanso y las lecciones; su cara es el retrato dibujado (`miriam.webp`), y si un día
+  hay foto en `assets/entrenadora/`, la foto. Emilio sigue siendo el presidente: junto al banquillo y al final de la portada. En la hoja,
+  las frases «Emilio cambio» y «Emilio tiempo muerto» las dice ella (también vale escribir «Miriam …»).
+
+## Ataque nuevo (E3)
+
+- Amago: `shot` pulsado + pulsación de `skill` → `fake`; soltar TIRO durante el amago o con HABILIDAD pulsada → `shotCancel` (se queda el
+  balón). En el táctil, el pulgar que sostiene TIRO y se desliza a HABILIDAD pulsa las dos (`touch.ts`, `slide`). Durante el amago
+  `charging.time` es negativo; luego la barra sigue desde `amago.recarga`. Un defensor que lleva una persona solo pica si ya había
+  subido a tapar. En los penaltis no hay amagos.
+- De primeras: `onTime` compara cuándo se pulsó TIRO con cuándo llegó el pase (`tiro.primeras`); solo cuenta si el tiro sale rápido.
+- Los tipos de tiro no se eligen: salen de `styleOf` y solo multiplican velocidad, dispersión y sorpresa del modelo de siempre
+  (`ShotBoost`). El portero y el modelo de tiro del I no se han tocado.
+- Boya: `lean` es el lado al que se vence su defensor, en el eje que cruza la piscina (signo de y). Con el balón y sin girarse mira de
+  espaldas a la portería. `sujeta` es lo que hace que ganar el sitio importe: en el I, pasarle y tocar TIRO ya era gol la mitad de las
+  veces, luchase o no. Ahora, con igualdad de barras: sin luchar ≈ 35 %, ganando el sitio por el lado libre ≈ 43 %, girándose por el lado
+  libre ≈ 55 % (`tools/sim/ataque.ts`).
+- El boya solo juega de boya **en su sitio** (`atPost`, a menos de `boya.enElSitio` m de la portería): el ataque se da por montado antes de
+  que llegue nadando, y mientras tanto es uno más. Mandarle pelear antes de que llegue da ✖.
+- Mientras se elige el lado del empujón, el mando es del boya (contexto `post`) y al que tiene el balón no se la pueden robar.
+- La IA también amaga, tira de primeras, manda a su boya a por el sitio y le hace aguantar (`partido.ia`: `amago`, `primeras`, `lucha`,
+  `aguantar`, `boya`). Para que se marque más o menos lo mismo, `umbralTiro` pasó de 0,23 a 0,265. Medido con 106 partidos (y los mismos
+  cruces en el I): 3,7 goles por equipo (3,4 en el I), 2,4 exclusiones, 33 % de gol en superioridad, 79 % de posesiones al estático, gana
+  el de más nivel el 79 %. Los rivales aún usan poco a su boya: es cosa de la E4 (rivales con carácter).
+- El entrenamiento es el partido con `training`: lo nuevo se programa una sola vez, en `Match`.
+- Pasar a un compañero que entra: el ángulo cuenta al mejor de los dos, donde está o adonde va (`choosePass`). Antes, apuntarle a él
+  se la daba al extremo.
 
 ## Decisiones heredadas del I
 
@@ -298,13 +332,13 @@ Siguen vigentes salvo lo que diga el apartado anterior. «F1…F7» son las fase
   (`pase.cerebro`) y la IA decide con la mitad de ruido (`partido.ia.cerebro`). Se ven en la convocatoria (`TRAIT_LABEL`).
 - Banquillo (auditoría): cada cromo enseña goles y faltas personales del partido (2 en rojo: una más y fuera); botón
   «Cambiar a los cansados» (`Match.suggestChanges`, por debajo de `cambios.sugerencia`, mismo puesto primero; la IA usa
-  el mismo emparejamiento). Emilio avisa de la 2.ª falta personal de uno de los nuestros (texto fijo en `app/match.ts`:
+  el mismo emparejamiento). Miriam avisa de la 2.ª falta personal de uno de los nuestros (texto fijo en `app/match.ts`:
   no hay tipo de frase en la hoja para eso) y su bocadillo dice «Pausa › Banquillo».
 - «Aprende a jugar» (pedido por Julián el 23-11-2026: a los compañeros les costaba saber pasar, nadar o tirar a bote):
-  botón amarillo arriba de Extras en el menú. Siete lecciones jugadas en el agua con la simulación de verdad (el
+  botón amarillo arriba de Extras en el menú. Ocho lecciones (la 7, amagos y de primeras, es de la E3) jugadas en el agua con la simulación de verdad (el
   entrenamiento de ataque o los laboratorios de contra y de inferioridad, contra el rival de nivel más bajo y con
   `tutorial.margenCamara` de hueco arriba para la tarjeta). Cada reto cuenta lo que pasa de verdad (eventos → «hechos»
-  en `src/app/lessons.ts`), Emilio explica los intentos que no valen, y en el móvil se iluminan los controles del reto.
+  en `src/app/lessons.ts`), Miriam explica los intentos que no valen, y en el móvil se iluminan los controles del reto.
   Los textos usan `{TIRO}`, `{HAB}` y `{pad}`, que se cambian por el botón o la palabra del mando en uso. La lección se
   guarda como superada (`save.tutorial`) aunque se salte algún reto, pero no si se saltan todos. Ajustes en
   `tuning.json` → `tutorial`. `?pantalla=aprender` abre la lista y `?pantalla=leccion&leccion=<id>` una lección.

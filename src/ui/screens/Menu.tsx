@@ -104,7 +104,7 @@ export function Menu() {
       </div>
 
       <footer class="menu__footer" onClick={onBuildTap}>
-        Fase E2 · Ambiente y cuerpos vivos · versión {__BUILD_ID__}
+        Fase E3 · Amagos, tiros y boya · versión {__BUILD_ID__}
       </footer>
     </section>
   );

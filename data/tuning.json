@@ -75,8 +75,8 @@
       "_nota": "Tiros según el puesto (E3), con las mismas direcciones de siempre: multiplican la velocidad y la dispersión; 'angulado' es cuánto abre el error un tiro sin ángulo (1 = todo) y 'sorpresa' los segundos que tarda más en leerlo el portero. Rosca: el boya de espaldas, con un toque, al palo de su mano; revés: al otro. Muñeca: desde más de 'angulo' grados y a menos de 'distancia' m. Cañonazo: soltado en lo verde desde 'distancia' m o más y con menos de 'presion' encima.",
       "rosca": { "velocidad": 1.0, "dispersion": 1.0, "angulado": 1.0, "sorpresa": 0.0 },
       "reves": { "velocidad": 0.82, "dispersion": 1.12, "angulado": 1.0, "sorpresa": 0.09 },
-      "muneca": { "velocidad": 0.97, "dispersion": 0.92, "angulado": 0.75, "sorpresa": 0.02, "angulo": 42, "distancia": 6.5 },
-      "canonazo": { "velocidad": 1.04, "dispersion": 0.95, "angulado": 1.0, "sorpresa": 0.0, "distancia": 5.4, "presion": 0.45 }
+      "muneca": { "velocidad": 0.97, "dispersion": 0.95, "angulado": 0.85, "sorpresa": 0.01, "angulo": 42, "distancia": 6.5 },
+      "canonazo": { "velocidad": 1.03, "dispersion": 0.97, "angulado": 1.0, "sorpresa": 0.0, "distancia": 5.4, "presion": 0.45 }
     },
     "primeras": {
       "_nota": "De primeras (E3): TIRO pulsado entre 'antes' s antes y 'despues' s después de que llegue el pase, y soltado enseguida. Sale más rápido y más fino que un tiro rápido normal, y el portero aún se está moviendo: lee el tiro entre 'sorpresa.min' y 'sorpresa.max' s tarde, según lo que haya cruzado el pase ('cruce' m de recorrido suyo = todo).",
@@ -375,12 +375,14 @@
       "deriva": 0.22,
       "retorno": 0.12,
       "ruido": 0.18,
+      "_enElSitio": "A menos de estos metros de la línea de gol, el boya juega de boya (de espaldas, rosca, giro, aguantar); más lejos, como los demás.",
+      "enElSitio": 4.2,
       "distanciaDefensor": 0.62,
       "lado": {
-        "_nota": "Duelo por lados (E3): el defensor se vence a un lado del boya o al otro, y se ve. Cambia cada 'cambio' s y a veces se queda detrás ('centro'); vencido, nunca se tapa del todo detrás ni delante ('asomado'). Empujar o girar hacia el lado que ha dejado suma ('lucha.lado', 'giro.lado'), y hacia él, resta. 'leer' es la probabilidad de acertar el lado sin que nadie se lo diga, según la Habilidad del boya.",
+        "_nota": "Duelo por lados (E3): el defensor se vence a un lado del boya o al otro, y se ve. Cambia cada 'cambio' s y a veces se queda detrás ('centro'); vencido, no se tapa del todo detrás ni delante ('asomado') salvo que el sitio esté muy decidido. Empujar o girar hacia el lado que ha dejado suma ('lucha.lado', 'giro.lado'), y hacia él, resta. 'leer' es la probabilidad de acertar el lado sin que nadie se lo diga, según la Habilidad del boya.",
         "cambio": { "min": 1.0, "max": 2.2 },
         "centro": 0.25,
-        "asomado": 0.62,
+        "asomado": 0.7,
         "leer": { "min": 0.15, "max": 0.55 }
       },
       "lucha": {
@@ -552,11 +554,12 @@
         "min": 0.8,
         "max": 2.0
       },
-      "umbralTiro": 0.245,
-      "primeras": { "_nota": "Tiro de primeras de la IA (E3): solo si el pase ha hecho cruzar al portero al menos 'cruce' (0–1) y la ocasión vale 'umbral' veces lo que pide para tirar; probabilidad según la Habilidad.", "prob": { "min": 0.05, "max": 0.22 }, "cruce": 0.3, "umbral": 0.75 },
-      "amago": { "_nota": "Amagos de la IA (E3): probabilidad de amagar antes de un tiro cargado, según su Habilidad, y de cambiar de palo después.", "prob": { "min": 0.03, "max": 0.3 }, "cambia": 0.75 },
-      "aguantar": { "_nota": "El boya de la IA aguanta el balón para sacar la exclusión, con esta probabilidad, si tiene ganada la posición ('desde') y queda posesión ('reloj').", "prob": 0.4, "desde": 0.15, "reloj": 7 },
-      "lucha": { "_nota": "La IA manda a su boya a por la posición en vez de una entrada, con esta probabilidad, si no la tiene ya ganada ('hasta').", "prob": 0.45, "hasta": 0.4 },
+      "umbralTiro": 0.265,
+      "primeras": { "_nota": "Tiro de primeras de la IA (E3): solo si el pase ha hecho cruzar al portero al menos 'cruce' (0–1) y la ocasión vale 'umbral' veces lo que pide para tirar; probabilidad según la Habilidad.", "prob": { "min": 0.04, "max": 0.16 }, "cruce": 0.3, "umbral": 0.75 },
+      "amago": { "_nota": "Amagos de la IA (E3): probabilidad de amagar antes de un tiro cargado, según su Habilidad, y de cambiar de palo después.", "prob": { "min": 0.03, "max": 0.2 }, "cambia": 0.75 },
+      "aguantar": { "_nota": "El boya de la IA aguanta el balón para sacar la exclusión, con esta probabilidad, si tiene ganada la posición ('desde') y queda posesión ('reloj').", "prob": 0.35, "desde": 0.15, "reloj": 7 },
+      "boya": { "_nota": "Lo que suma, al elegir pase, el boya que tiene ganada la posición más allá de 'desde' (E3; antes 0,1 desde 0,3); desde 'ya' se la dan sin esperar.", "desde": 0.2, "valor": 0.45, "ya": 0.55 },
+      "lucha": { "_nota": "La IA manda a su boya, ya en su sitio, a por la posición: probabilidad con cada uno que recibe el balón, si no la tiene ya ganada ('hasta').", "prob": 0.45, "hasta": 0.4 },
       "umbralTiroFinal": 0.1,
       "relojFinal": 4,
       "probEntrada": 0.35,

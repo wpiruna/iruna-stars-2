@@ -364,8 +364,8 @@ export class PlayView {
       case 'fake': {
         this.actors.get(event.who)?.anim.fake();
         this.water.splash(event.who.pos.x, event.who.pos.y, 0.25);
-        this.label('¡AMAGO!', 0x7fd3ff, null, event.who.pos, 0.7);
         const { bitten } = event;
+        if (!bitten) this.label('¡AMAGO!', 0x7fd3ff, null, event.who.pos, 0.7);
         if (bitten) {
           this.label('¡PICA!', 0xffd23f, null, { x: bitten.pos.x, y: bitten.pos.y - 0.4 }, 1);
           this.water.splash(bitten.pos.x, bitten.pos.y, 0.6);
