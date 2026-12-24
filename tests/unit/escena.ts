@@ -95,6 +95,7 @@ export interface DrillOptions {
   allDefense?: Partial<Stats>;
   style?: DefenseStyle;
   seed?: number | string;
+  gullible?: number;
 }
 
 export function makeDrill(options: DrillOptions = {}): AttackDrill {
@@ -122,6 +123,7 @@ export function makeDrill(options: DrillOptions = {}): AttackDrill {
     keeperTuning: tuning.portero,
     lens: LENS,
     rng: new Rng(options.seed ?? 'drill'),
+    ...(options.gullible === undefined ? {} : { gullible: options.gullible }),
   });
 }
 

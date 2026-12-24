@@ -84,6 +84,7 @@ export class TutorialSession implements Session {
         quiet: true,
         observer,
         headroom: data.tuning.tutorial.margenCamara,
+        gullible: data.tuning.tutorial.amagoCreible,
       });
       this.inner = session;
       this.source = { kind: 'drill', drill: session.drill };
@@ -265,7 +266,12 @@ export class TutorialSession implements Session {
       case 'fake':
         if (event.who.team !== 0) break;
         this.faker = event.who;
-        this.fact({ kind: 'fake', bitten: event.bitten !== null || event.keeper });
+        this.fact({
+          kind: 'fake',
+          bitten: event.bitten !== null || event.keeper,
+          hasty: event.believed < this.deps.data.tuning.tutorial.amagoCreible,
+          marked: event.on !== null,
+        });
         break;
       case 'armDown':
         this.faker = null;

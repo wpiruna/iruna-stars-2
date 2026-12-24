@@ -63,8 +63,8 @@ export type Fact =
   /** Our centre has pushed; `read`: 1 = to the side his man had left, −1 = straight into him. */
   | { kind: 'postFight'; read: number }
   | { kind: 'shield' }
-  /** A fake of ours, and whether anybody went for it. */
-  | { kind: 'fake'; bitten: boolean }
+  /** A fake of ours: whether anybody went for it, if it came too soon to be believed, and if anybody was on him. */
+  | { kind: 'fake'; bitten: boolean; hasty: boolean; marked: boolean }
   | { kind: 'swim'; meters: number }
   | { kind: 'switch' }
   | { kind: 'defend' }
@@ -537,7 +537,7 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
       id: 'amago',
       title: 'Amagar y de primeras',
       short: 'Hacer como que tiras, que piquen, y tirar en cuanto llega el pase.',
-      intro: 'Un buen portero y un buen defensor esperan tu tiro. Pues que lo esperen: hoy, a engañarles. Ojo, que si amagas siempre dejan de picar.',
+      intro: 'Un buen portero y un buen defensor esperan tu tiro. Pues que lo esperen: hoy, a engañarles. Aquí pican si lo haces bien; en un partido no siempre, y si abusas, menos.',
       controls: ['shot', 'skill', 'pad'],
       sim: { kind: 'drill', slots: SHOOTERS, defence: true },
       steps: [
@@ -558,7 +558,7 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
         },
         {
           title: '¡Que piquen!',
-          text: 'Deja el brazo arriba un momento antes de amagar: así cuela. Si pican, sale ¡PICA! y dejan de estorbar un segundo.',
+          text: 'Deja el brazo arriba un momento antes de amagar: si vas muy rápido, no se lo creen. Si pican, sale ¡PICA! y dejan de estorbar un segundo.',
           demo: [
             { control: 'shot', gesture: 'hold', label: 'espera…' },
             { control: 'skill', gesture: 'tap', label: 'amago', then: true },
@@ -566,7 +566,12 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
           need: 1,
           unit: 'que pica',
           count: one((f) => f.kind === 'fake' && f.bitten),
-          hint: (f) => (f.kind === 'fake' ? 'No ha colado: aguanta más el brazo arriba, o prueba con otro compañero' : null),
+          hint: (f) => {
+            if (f.kind === 'shot') return 'Eso ha sido un tiro: amaga antes de soltar';
+            if (f.kind !== 'fake') return null;
+            if (f.hasty) return 'No ha colado, muy rápido: cuenta «uno» con el brazo arriba y entonces amaga';
+            return f.marked ? 'No ha colado: otra vez, con el brazo arriba un momento' : 'No había nadie encima a quien engañar: espera a que te marquen';
+          },
         },
         {
           title: 'Amago y tiro',

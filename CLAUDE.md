@@ -178,6 +178,10 @@ src/persist/  src/ui/ (Preact)  src/debug/
   balón). En el táctil, el pulgar que sostiene TIRO y se desliza a HABILIDAD pulsa las dos (`touch.ts`, `slide`). Durante el amago
   `charging.time` es negativo; luego la barra sigue desde `amago.recarga`. Un defensor que lleva una persona solo pica si ya había
   subido a tapar. En los penaltis no hay amagos.
+- Lección de amagos (Julián: «nunca cuela en el tutorial con el defensor»): cada amago gasta el truco para todo el equipo y el
+  reto anterior ya gastaba dos, así que al décimo intento colaba el 7 %. En las lecciones (`training.gullible`,
+  `tutorial.amagoCreible`) no hay suerte ni desgaste: brazo arriba ≥ 0,3 s → el defensor pica siempre; menos → nadie, y el consejo
+  dice por qué. Lo que enseña una lección no puede depender de una tirada. En partido y entrenamiento sigue gastándose.
 - De primeras: `onTime` compara cuándo se pulsó TIRO con cuándo llegó el pase (`tiro.primeras`); solo cuenta si el tiro sale rápido.
 - Los tipos de tiro no se eligen: salen de `styleOf` y solo multiplican velocidad, dispersión y sorpresa del modelo de siempre
   (`ShotBoost`). El portero y el modelo de tiro del I no se han tocado.

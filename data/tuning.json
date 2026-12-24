@@ -834,12 +834,13 @@
     }
   },
   "tutorial": {
-    "_nota": "Aprende a jugar: segundos de posesión en las lecciones de ataque (largos: sin prisa), metros que hay que nadar con el balón, cuánto hay que mantener el pad para que cuente como «apuntar», segundos del «¡Bien hecho!» antes del reto siguiente y antes de la pantalla de lección superada, y metros de piscina que la cámara deja libres arriba en el ataque para la tarjeta del entrenador.",
+    "_nota": "Aprende a jugar: segundos de posesión en las lecciones de ataque (largos: sin prisa), metros que hay que nadar con el balón, cuánto hay que mantener el pad para que cuente como «apuntar», segundos del «¡Bien hecho!» antes del reto siguiente y antes de la pantalla de lección superada, metros de piscina que la cámara deja libres arriba en el ataque para la tarjeta de la entrenadora y, en la lección de amagos, lo creíble que tiene que ser un amago (0–1, ver ataque.amago) para que el defensor pique siempre: ahí no hay suerte ni se gasta.",
     "posesion": 120,
     "nadarMetros": 4,
     "apuntarSegundos": 0.35,
     "pausaReto": 1.5,
     "pausaLeccion": 2.2,
-    "margenCamara": 2.8
+    "margenCamara": 2.8,
+    "amagoCreible": 0.75
   }
 }

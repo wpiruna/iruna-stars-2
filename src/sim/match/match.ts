@@ -148,8 +148,11 @@ export interface MatchSetup {
   /**
    * Training (Thursday's, and «Aprende a jugar»): our set attack against theirs, over and over, with
    * nobody whistling. The slots of our field players, and the ones whose attacker each defender marks.
+   * `gullible` (the lesson on fakes): whoever is on the shooter always goes for a fake believed at
+   * least this much, nobody for one believed less, and they never get used to it. What is taught
+   * cannot depend on luck.
    */
-  training?: { slots: Slot[]; marking: Slot[] };
+  training?: { slots: Slot[]; marking: Slot[]; gullible?: number };
   /** Man-up lab: we attack 6 against 5 ('attack') or defend 5 against 6 ('defend'), over and over. */
   manUp?: 'attack' | 'defend';
   /** The rulebook (data/reglas.json). */
@@ -2671,7 +2674,8 @@ export class Match {
     this.seen[1] = forget(this.seen[1], this.time - this.seenAt, a);
     this.seenAt = this.time;
     const believed = belief(c.fakes > 0 ? a.creible : c.time, a);
-    const fresh = freshness(this.seen[other], a);
+    const gullible = this.setup.training?.gullible;
+    const fresh = gullible === undefined ? freshness(this.seen[other], a) : 1;
     this.seen[other]++;
     const skill = barFactor(this.skillOf(shooter));
 
@@ -2687,7 +2691,11 @@ export class Match {
     if (defender) {
       // The one a human controls only bites if he had already gone up to block.
       const mine = defender === this.selected && this.sides[other].human;
-      const bites = mine ? this.time < this.human.blockUntil : rng.chance(defenderBites(skill, barFactor(defender.player.stats.defense), believed, fresh, a));
+      const bites = mine
+        ? this.time < this.human.blockUntil
+        : gullible !== undefined
+          ? believed >= gullible
+          : rng.chance(defenderBites(skill, barFactor(defender.player.stats.defense), believed, fresh, a));
       if (bites) {
         bitten = defender;
         defender.fooledUntil = this.time + a.defensor.segundos;
@@ -2696,7 +2704,7 @@ export class Match {
     }
     const keeper = this.sides[other].keeperBody;
     const reach = dist(shooter.pos, keeper.position);
-    const kept = rng.chance(keeperBites(skill, barFactor(keeper.profile.positioning), reach, believed, fresh, a));
+    const kept = (gullible === undefined || believed >= gullible) && rng.chance(keeperBites(skill, barFactor(keeper.profile.positioning), reach, believed, fresh, a));
     if (kept) {
       const shown = c.aim.side !== 0 ? c.aim.side : 0;
       keeper.bite(shown * a.portero.paso, a.portero.segundos, this.time);
@@ -2706,7 +2714,7 @@ export class Match {
     // The bar starts again with the arm half way up; while it is below zero he is still faking.
     c.time = -a.duracion;
     c.charge = 0;
-    events.push({ type: 'fake', who: shooter, bitten, keeper: kept });
+    events.push({ type: 'fake', who: shooter, on: defender, bitten, keeper: kept, believed });
   }
 
   /** How late the keeper reads a shot now: he has gone for a fake. */

@@ -43,6 +43,8 @@ export interface AttackSetup {
   /** How the pool looks on screen: turns the pad into directions (it follows the camera). */
   lens: ViewLens;
   rng: Rng;
+  /** The lesson on fakes: how believable one has to be for the defender to always go for it. */
+  gullible?: number;
 }
 
 const team = (id: string, players: Player[], style: Team['style'] = 'balanced'): Team => ({ id, name: id, code: id.slice(0, 3).toUpperCase(), inCup: false, style, emilioTips: [], players, origin: 'provisional' });
@@ -85,7 +87,7 @@ export class AttackDrill {
       referee: { contactTolerance: 5, exclusionTendency: 5, cardTendency: 5, bias: 0, consistency: 9 },
       refereeTuning: setup.refereeTuning,
       penalty: setup.penalty,
-      training: { slots: [...setup.lineup.values()], marking: [...setup.marking.values()] },
+      training: { slots: [...setup.lineup.values()], marking: [...setup.marking.values()], ...(setup.gullible === undefined ? {} : { gullible: setup.gullible }) },
     });
     const [us, them] = this.match.sides;
     this.goal = us.attacks;

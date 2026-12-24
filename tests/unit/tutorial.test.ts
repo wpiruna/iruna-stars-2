@@ -123,11 +123,15 @@ describe('aprende a jugar: las lecciones', () => {
   it('amagos: dos que valgan, uno que cuele, tirar sin soltar y uno de primeras', () => {
     const t = new LessonTracker(lesson('amago'));
     expect(t.feed(shot()).hint).not.toBeNull();
-    t.feed({ kind: 'fake', bitten: false });
-    expect(t.feed({ kind: 'fake', bitten: false }).stepDone).toBe(true);
+    const miss = { kind: 'fake', bitten: false, hasty: false, marked: true } as const;
+    t.feed(miss);
+    expect(t.feed(miss).stepDone).toBe(true);
     t.advance();
-    expect(t.feed({ kind: 'fake', bitten: false }).hint).toMatch(/colado/);
-    expect(t.feed({ kind: 'fake', bitten: true }).stepDone).toBe(true);
+    // Each miss says why.
+    expect(t.feed({ ...miss, hasty: true }).hint).toMatch(/rápido/);
+    expect(t.feed({ ...miss, marked: false }).hint).toMatch(/encima/);
+    expect(t.feed(miss).hint).toMatch(/colado/);
+    expect(t.feed({ ...miss, bitten: true }).stepDone).toBe(true);
     t.advance();
     expect(t.feed(shot()).counted).toBe(false);
     expect(t.feed(shot({ faked: true })).stepDone).toBe(true);
@@ -166,6 +170,44 @@ describe('aprende a jugar: lo que se enseña es lo que hace el juego', () => {
     const diagonal = shoot(Math.SQRT1_2, -Math.SQRT1_2, 'diagonal')?.plan;
     expect(diagonal?.mode).toBe('skip');
     expect(diagonal?.side).toBe(-1);
+  });
+
+  it('en la lección el defensor pica siempre que el brazo haya estado arriba un momento, por muchos amagos que lleve', () => {
+    const enough = tuning.tutorial.amagoCreible;
+    /** Fakes one after another with the arm up `frames`, like somebody practising: how many fooled the defender. */
+    const practise = (frames: number, gullible?: number): { fakes: number; bites: number; keeper: number; hasty: number } => {
+      const count = { fakes: 0, bites: 0, keeper: 0, hasty: 0 };
+      for (let i = 0; i < 6; i++) {
+        const drill = makeDrill({ seed: `leccion-${i}`, slots: ['cierre', 'lateralIzq', 'lateralDer'], defense: { cierre: { defense: 9 } }, ...(gullible === undefined ? {} : { gullible }) });
+        for (let k = 0; k < 10; k++) {
+          untilLive(drill);
+          for (let n = 0; n < 90; n++) drill.step(NEUTRAL);
+          const events: MatchEvent[] = [];
+          for (let n = 0; n < frames; n++) events.push(...drill.step({ ...NEUTRAL, shot: true }));
+          for (let n = 0; n < 4; n++) events.push(...drill.step({ ...NEUTRAL, shot: true, skill: true }));
+          events.push(...drill.step(NEUTRAL));
+          for (const e of events) {
+            if (e.type !== 'fake') continue;
+            count.fakes++;
+            if (e.bitten) count.bites++;
+            if (e.keeper) count.keeper++;
+            if (e.believed < enough) count.hasty++;
+          }
+        }
+      }
+      return count;
+    };
+    const well = practise(24, enough);
+    expect(well.fakes).toBeGreaterThan(40);
+    expect(well.bites).toBe(well.fakes);
+    // Too fast: nobody believes it, and the lesson knows that was why.
+    const fast = practise(10, enough);
+    expect(fast.fakes).toBeGreaterThan(40);
+    expect(fast.bites + fast.keeper).toBe(0);
+    expect(fast.hasty).toBe(fast.fakes);
+    // Out of the lesson the trick does wear off.
+    const match = practise(24);
+    expect(match.bites).toBeLessThan(match.fakes * 0.4);
   });
 
   it('un toque de TIRO es tiro rápido y mantenerlo carga', () => {

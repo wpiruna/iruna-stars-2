@@ -69,6 +69,8 @@ export interface AttackOptions {
   quiet?: boolean;
   /** Metres of pool kept free above the attack (room for the tutorial's coach card). */
   headroom?: number;
+  /** Defenders always go for a fake believed at least this much, and never get used to it. */
+  gullible?: number;
 }
 
 export class AttackSession implements Session {
@@ -117,6 +119,7 @@ export class AttackSession implements Session {
       // The camera of the view, as soon as there is one (below).
       lens: flatLens(),
       rng: rng.fork('drill'),
+      ...(options.gullible === undefined ? {} : { gullible: options.gullible }),
     });
     this.attackView = new PlayView(
       deps.renderer,

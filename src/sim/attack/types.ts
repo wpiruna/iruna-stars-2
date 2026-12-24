@@ -146,7 +146,8 @@ export type AttackEvent =
   | { type: 'steal'; by: Swimmer; from: Swimmer }
   | { type: 'chargeStart'; who: Swimmer }
   /** A shot that does not come: who went up for it, and whether the keeper moved. */
-  | { type: 'fake'; who: Swimmer; bitten: Swimmer | null; keeper: boolean }
+  /** `on`: the defender it was meant for, if there was one close enough; `believed`: 0–1, how long the arm had been up. */
+  | { type: 'fake'; who: Swimmer; on: Swimmer | null; bitten: Swimmer | null; keeper: boolean; believed: number }
   | { type: 'armDown'; who: Swimmer }
   | { type: 'release'; plan: ShotPlan; who: Swimmer }
   | { type: 'block'; by: Swimmer }
