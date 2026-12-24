@@ -1,4 +1,5 @@
 /** What the in-game HUD shows. The play session writes it; the HUD components only read. */
+import type { PadMode } from '../sim/match/types';
 import type { Control, DeviceText, Glyph, LessonId } from '../app/lessons';
 import type { InputDevice } from '../app/platform';
 import type { Position } from '../data/model';
@@ -25,6 +26,8 @@ export interface HudAttack {
   goals: number;
   shots: number;
   turnovers: number;
+  /** What the pad and the buttons do right now. */
+  padMode?: PadMode;
   /** We defend in this drill: the tally counts the rival's attacks. */
   defending?: boolean;
   /** Team names for the strip at the top. */
@@ -68,7 +71,7 @@ export interface HudMatch {
   shotClock: number;
   /** Team with the ball: 0 = us. */
   possession: 0 | 1 | null;
-  padMode: 'none' | 'sprint' | 'pass' | 'swim' | 'defend' | 'keeper' | 'shoot' | 'save';
+  padMode: PadMode;
   phase: string;
   /** A man more or less right now: who has it, the count and the seconds of the exclusion. */
   manUp: { ours: boolean; count: string; seconds: number } | null;
@@ -142,7 +145,7 @@ export interface HudBench {
   bench: HudBenchPlayer[];
   /** Changes asked for: who goes off and who comes in. */
   changes: { out: string; in: string }[];
-  /** Emilio's line (time-out and break). */
+  /** The coach's line (time-out and break). */
   tip: string;
   /** The ball is dead right now: the changes come in as soon as the game goes on. */
   deadBall: boolean;
@@ -150,8 +153,8 @@ export interface HudBench {
   tired: number;
 }
 
-/** Emilio shouting from the bench: a speech bubble with his photo (GDD §11.3). */
-export interface HudEmilio {
+/** The coach shouting from the edge: a speech bubble with her portrait (GDD §11.3). */
+export interface HudShout {
   id: number;
   text: string;
   /** The player he means, e.g. "Nº 7 TAINTA". */
@@ -170,9 +173,9 @@ export interface HudTutorial {
   steps: { title: string; state: 'done' | 'skipped' | 'now' | 'next' }[];
   /** The challenge on now; null once the lesson is over. */
   step: { title: string; text: DeviceText; demo: Glyph[]; progress: number; need: number; unit: string } | null;
-  /** "¡Bien hecho!" between two challenges: Emilio's word. */
+  /** "¡Bien hecho!" between two challenges: the coach's word. */
   cheer: string | null;
-  /** Emilio's tip after an attempt that does not count. `id` restarts the animation. */
+  /** The coach's tip after an attempt that does not count. `id` restarts the animation. */
   hint: { id: number; text: string } | null;
   /** Before the lesson (what you will learn) and after it (lesson passed). */
   overlay: 'intro' | 'done' | null;
@@ -212,7 +215,7 @@ export interface HudState {
   bench: HudBench | null;
   /** Time-outs we have left and whether one can be called now (we have the ball). */
   timeouts: { left: number; now: boolean } | null;
-  emilio: HudEmilio | null;
+  shout: HudShout | null;
   /** The changes board after a stoppage. */
   changes: HudChanges | null;
   /** In a lesson of «Aprende a jugar» (the scoreboards make way for the coach card). */
@@ -240,7 +243,7 @@ export const emptyHud = (): HudState => ({
   goal: null,
   bench: null,
   timeouts: null,
-  emilio: null,
+  shout: null,
   changes: null,
   tutorial: null,
 });

@@ -5,7 +5,7 @@ import { DEFAULT_LAB_SETTINGS } from '../../app/play';
 import { imageUrl, playerPlaceholder } from '../../data/images';
 import { POSITION_LABEL } from '../../data/model';
 import { LAB_SPOTS, type LabSettings } from '../../sim/duel/lab';
-import { BenchPanel, EmilioBubble } from '../components/Bench';
+import { BenchPanel, CoachBubble } from '../components/Bench';
 import { CoachCard, LessonOverlay } from '../components/Coach';
 import { Shield } from '../components/Shield';
 import { useApp } from '../context';
@@ -113,6 +113,17 @@ const PAD_LABEL: Record<string, Record<InputDevice, string>> = {
     keyboard: '🛡 Toque: cambiar · mantén: nadar · J: robar · K: agarrar',
     gamepad: '🛡 Toque: cambiar · mantén: nadar · X/□: robar · A/✕: agarrar',
   },
+  aim: {
+    touch: '↑ ↓ palo · → bote · ← vaselina · desliza a HABILIDAD: amago',
+    keyboard: '↑ ↓ palo · → bote · ← vaselina · J: amago',
+    gamepad: '↑ ↓ palo · → bote · ← vaselina · X/□: amago',
+  },
+  centre: {
+    touch: 'BOYA · TIRO: toque, rosca; mantén, giro · HABILIDAD + ↑ ↓: girarse · mantén HABILIDAD: aguantar',
+    keyboard: 'BOYA · K: toque, rosca; mantén, giro · J + ↑ ↓: girarse · mantén J: aguantar',
+    gamepad: 'BOYA · A/✕: toque, rosca; mantén, giro · X/□ + ↑ ↓: girarse · mantén X/□: aguantar',
+  },
+  push: { touch: 'BOYA · ↑ o ↓: empuja hacia el lado que deja libre', keyboard: 'BOYA · ↑ o ↓: empuja hacia el lado que deja libre', gamepad: 'BOYA · ↑ o ↓: empuja hacia el lado que deja libre' },
   shoot: {
     touch: '¡PENALTI! Mantén TIRO para cargar · pad ← →: palo',
     keyboard: '¡PENALTI! Mantén K para cargar · ← →: palo',
@@ -285,6 +296,9 @@ const DEFEND_HINT: Record<InputDevice, string> = {
   gamepad: 'Stick: cambiar de defensor · X/□: robar o tapar · A/✕: agarrar (¡cuidado con el árbitro!)',
 };
 
+/** Moments in which the training line says what the controls do right then. */
+const MOMENTS = new Set(['aim', 'centre', 'push']);
+
 /** Attack training strip: shot clock, score of the session and a one-line reminder of the controls. */
 function AttackHud() {
   const { attack, device, tutorial } = useStore(hud);
@@ -311,7 +325,7 @@ function AttackHud() {
         {attack.defending ? ' encajados' : ''} · <b>{attack.shots}</b> {attack.shots === 1 ? 'tiro' : 'tiros'} · <b>{attack.turnovers}</b>{' '}
         {attack.defending ? (attack.turnovers === 1 ? 'balón recuperado' : 'balones recuperados') : attack.turnovers === 1 ? 'pérdida' : 'pérdidas'}
       </div>
-      <p class="attack-hint">{attack.defending ? DEFEND_HINT[device] : attack.scenario === 'superioridad' ? MAN_UP_HINT[device] : ATTACK_HINT[device]}</p>
+      <p class="attack-hint">{attack.padMode && MOMENTS.has(attack.padMode) ? PAD_LABEL[attack.padMode]?.[device] : attack.defending ? DEFEND_HINT[device] : attack.scenario === 'superioridad' ? MAN_UP_HINT[device] : ATTACK_HINT[device]}</p>
     </>
   );
 }
@@ -473,7 +487,7 @@ export function Play() {
           {mode === 'lab' ? 'Salir / pausa' : 'Pausa'} <kbd>{device === 'gamepad' ? 'Start' : 'Esc'}</kbd>
         </button>
       )}
-      <EmilioBubble />
+      <CoachBubble />
       <PauseMenu />
       <BenchPanel />
       <LessonOverlay />

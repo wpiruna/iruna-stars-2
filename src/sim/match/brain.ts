@@ -17,7 +17,9 @@ import type { MatchTuning } from './types';
 
 export type BrainAction =
   | { type: 'pass'; to: PassCandidate }
-  | { type: 'shoot'; hold: number; side: AimSide; mode: ShotMode }
+  | { type: 'shoot'; hold: number; side: AimSide; mode: ShotMode; fake?: { at: number; hold: number; side: AimSide } }
+  /** The centre holds on with the ball, looking for the exclusion. */
+  | { type: 'hold' }
   | { type: 'drive'; driver: Swimmer }
   | { type: 'none' };
 
@@ -42,6 +44,8 @@ export interface BrainView {
   directShot: boolean;
   /** Attacking with a man more (6x5). */
   manUp: boolean;
+  /** The centre's duel, when the one with the ball is the centre. */
+  post: { readonly post: number; readonly holding: number; readonly turned: boolean } | null;
 }
 
 const STYLE_KEY: Record<Style, keyof MatchTuning['ia']['estilos']> = {
@@ -59,6 +63,8 @@ export class Brain {
   private driveAt = -1;
   private lastPasser: Swimmer | null = null;
   private waits = 0;
+  /** The centre has already thought of holding on with this ball. */
+  private heldOn = false;
   private readonly style: MatchTuning['ia']['estilos'][keyof MatchTuning['ia']['estilos']];
   private readonly level: MatchTuning['ia']['dificultad'][Difficulty];
 
@@ -108,6 +114,7 @@ export class Brain {
       this.holder = v.holder;
       this.actAt = v.time + this.delayFor(v);
       this.waits = 0;
+      this.heldOn = false;
       // Sometimes, while holding, send a team-mate on a drive (rápido more often).
       const p = this.t.ia.probEntrada * this.style.entrada;
       this.driveAt = v.phase === 'positional' && !v.manUp && !v.mustPass && !v.holder.keeper && this.rng.chance(p) ? v.time + (this.actAt - v.time) * 0.35 : -1;
@@ -115,6 +122,12 @@ export class Brain {
 
     if (this.driveAt >= 0 && v.time >= this.driveAt) {
       this.driveAt = -1;
+      // Now and then it is the centre who goes for the inside water instead.
+      const boya = v.world.boya;
+      if (boya && boya !== v.holder && v.world.post < this.t.ia.lucha.hasta && this.rng.chance(this.t.ia.lucha.prob)) {
+        this.actAt = Math.max(this.actAt, v.time + 0.9);
+        return { type: 'drive', driver: boya };
+      }
       const options = v.world.teammates.filter((m) => !m.keeper && m !== v.world.boya && !v.world.drives.has(m));
       if (options.length > 0 && v.drivesActive < 2) {
         // Leave time for the drive to develop before deciding.
@@ -141,6 +154,18 @@ export class Brain {
           ? ia.umbralTiroFinal
           : ia.umbralTiro * this.style.umbralTiro * (v.manUp ? this.t.superioridad.umbralTiro : 1);
       if (v.goalChance(v.holder) >= threshold) return this.shoot(v);
+      // The centre with his man behind him: hold on and let him foul.
+      if (v.post) {
+        if (v.post.holding >= 0) return { type: 'none' };
+        const a = ia.aguantar;
+        if (!this.heldOn && !v.post.turned && v.post.post >= a.desde && v.shotClock > a.reloj) {
+          this.heldOn = true;
+          if (this.rng.chance(a.prob)) {
+            this.actAt = v.time + 0.6;
+            return { type: 'hold' };
+          }
+        }
+      }
     }
     let best: PassCandidate | null = null;
     let bestValue = -Infinity;
@@ -227,6 +252,12 @@ export class Brain {
       mode = roll < ia.modos.directo ? 'direct' : roll < ia.modos.directo + ia.modos.bote ? 'skip' : 'lob';
     }
     this.actAt = v.time + 1;
+    // Sometimes the first one is a fake, and the real one goes to the other post.
+    const f = ia.amago;
+    if (!quick && mode !== 'lob' && !v.directShot && this.rng.chance(lerp(f.prob.min, f.prob.max, barFactor(v.holder.player.stats.skill)))) {
+      const other = this.rng.chance(f.cambia) ? ((-side) as AimSide) : side;
+      return { type: 'shoot', hold, side, mode, fake: { at: this.rng.range(0.3, 0.45), hold, side: other } };
+    }
     return { type: 'shoot', hold, side, mode };
   }
 }

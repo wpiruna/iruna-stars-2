@@ -17,6 +17,9 @@ export type MatchPhase =
   | 'setPiece'
   | 'penalty'
   | 'goal'
+  /** Training: everybody in place waiting for the whistle, and the pause after an attack is over. */
+  | 'ready'
+  | 'over'
   | 'periodEnd'
   | 'fullTime';
 
@@ -74,7 +77,7 @@ export type PossessionReason =
   | 'penalty';
 
 /** What the pad does right now, for the small icon next to it (GDD §4). */
-export type PadMode = 'none' | 'sprint' | 'pass' | 'swim' | 'defend' | 'keeper' | 'shoot' | 'save';
+export type PadMode = 'none' | 'sprint' | 'pass' | 'swim' | 'defend' | 'keeper' | 'push' | 'aim' | 'centre' | 'shoot' | 'save';
 
 export type MatchEvent =
   | AttackEvent

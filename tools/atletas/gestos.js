@@ -88,11 +88,30 @@ const ALL = [0, 1, 2, 3, 4, 5, 6, 7], HALF = [0, 1, 2, 3, 4];
  * hand need all eight (left-handers are the mirror); the keeper looks up or down the pool, or at the
  * camera when it is behind the shooter.
  */
+// --- The centre, with his back to the goal ----------------------------------------------------------
+const BACK_LEGS = egg(0.2, 1.1);
+/** Sweep (rosca): the arm out flat over the water, all the way round and backwards. */
+const SWEEP_0 = { y: -0.24, lean: 16, bend: 8, twist: 34, side: 0, lookUp: 2, lookYaw: 0, R: { d: [0.3, 0.02, 1], e: 0.96, p: [0.9, 0.4, 0], h: [0.1, 0.2, 1], palm: [0.9, 0.2, -0.2], c: 0.4 }, L: { d: [0.85, -0.35, 0.1], e: 0.75, p: [0.6, 0.4, -0.8], palm: [0, -1, 0], c: 0.2 }, ...BACK_LEGS, ball: 'r' };
+const SWEEP_1 = { ...SWEEP_0, y: -0.1, lean: 2, bend: -4, twist: -24, side: 12, lookYaw: -40, R: { d: [1, 0.24, 0.05], e: 0.99, p: [0.1, 0.5, 1], h: [0.8, 0.2, -0.5], palm: [0.2, 0.1, -1], c: 0.35 }, ball: 'r' };
+const SWEEP_2 = { ...SWEEP_0, y: -0.06, lean: -8, bend: -12, twist: -58, side: 14, lookYaw: -74, R: { d: [0.78, 0.3, -0.74], e: 0.99, p: [-0.4, 0.4, 1], h: [0.3, 0.1, -1], palm: [-0.6, 0.1, -0.8], c: 0.12 }, ball: null };
+export const sweep = (t) => keys([[0, SWEEP_0], [0.4, SWEEP_1], [0.7, SWEEP_2], [1, mix(SWEEP_2, float(0), 0.6)]], t);
+/** Backhand (revés): from in front of the chest, a flick over the shoulder without looking. */
+const FLICK_0 = { y: -0.2, lean: 10, bend: 8, twist: 14, lookUp: 2, lookYaw: 0, R: { d: [-0.12, 0.28, 0.95], e: 0.62, p: [1, 0.1, -0.2], h: [-0.4, 0.5, 0.6], palm: [-0.2, 0.7, 0.7], c: 0.4 }, L: { d: [0.8, -0.4, 0.3], e: 0.75, p: [0.6, 0.4, -0.8], palm: [0, -1, 0], c: 0.2 }, ...BACK_LEGS, ball: 'r' };
+const FLICK_1 = { ...FLICK_0, y: -0.06, lean: -4, bend: -8, twist: -4, lookUp: 10, R: { d: [0.3, 0.96, 0.1], e: 0.9, p: [0.9, -0.2, 0.6], h: [0.1, 0.8, -0.6], palm: [0, 0.6, -0.8], c: 0.3 }, ball: 'r' };
+const FLICK_2 = { ...FLICK_0, y: -0.04, lean: -14, bend: -14, twist: -16, lookUp: 18, lookYaw: -14, R: { d: [0.42, 0.66, -0.78], e: 0.99, p: [0.6, -0.3, 1], h: [0.2, -0.1, -1], palm: [0, -0.9, -0.5], c: 0.05 }, ball: null };
+export const backhand = (t) => keys([[0, FLICK_0], [0.4, FLICK_1], [0.7, FLICK_2], [1, mix(FLICK_2, float(0), 0.6)]], t);
+/** Holding on: the ball far out in front on the water, the back against the one behind. */
+export const shield = (t) => { const a = sin(t * TAU); return { y: -0.27 + 0.03 * a, lean: -9 + 3 * a, bend: 4, twist: -10 + 5 * a, roll: 4 * a, lookUp: 4, lookYaw: 16 * a, R: { d: [0.34, -0.16, 1], e: 0.97, p: [0.9, 0.2, -0.2], h: [0, -0.1, 1], palm: [0.1, -1, 0.1], c: 0.3 }, L: { d: [0.86, 0.14 + 0.08 * a, -0.42], e: 0.8, p: [0.5, 0.6, -0.5], palm: [0.2, -0.4, -0.9], c: 0.35 }, ...egg(t, 1.2), ball: 'r' }; };
+/** Pushing to his left with hip and shoulder to win the place (to his right, the mirror). */
+export const shove = (t) => { const a = 0.5 - 0.5 * cos(t * Math.PI); return { y: -0.24 + 0.08 * a, x: 0.14 * a, lean: 6, roll: -10 - 16 * a, side: -8 * a, bend: -2, twist: 18 * a, lookUp: 4, lookYaw: 24 * a, L: { d: [0.8, 0.12 + 0.2 * a, -0.25], e: 0.62 + 0.14 * a, p: [0.5, 0.8, -0.3], palm: [0.8, -0.2, -0.4], c: 0.6 }, R: { d: [0.75, -0.3, 0.6], e: 0.86, p: [0.8, 0.4, -0.4], palm: [0, -1, 0], c: 0.2 }, ...egg(0.2 + 0.3 * t, 1.2), ball: null }; };
+const ALMOST = [0, 1, 2, 3, 5, 6, 7];
+
 export const GESTOS = {
   float: { f: float, n: 6, loop: true, dirs: HALF }, crawl: { f: crawl, n: 10, loop: true, dirs: HALF }, dribble: { f: (t) => crawl(t, true), n: 8, loop: true, dirs: HALF },
   guard: { f: guard, n: 6, loop: true, dirs: HALF }, struggle: { f: struggle, n: 6, loop: true, dirs: HALF }, cheer: { f: cheer, n: 6, loop: true, dirs: HALF }, block: { f: block, n: 4, dirs: HALF },
   hold: { f: hold, n: 4, loop: true, dirs: ALL }, charge: { f: charge, n: 5, dirs: ALL }, shoot: { f: shoot, n: 7, dirs: ALL }, pass: { f: pass, n: 5, dirs: ALL }, receive: { f: receive, n: 4, dirs: ALL },
   keeper: { f: keeper, n: 6, loop: true, dirs: [0, 1, 2, 3] }, save: { f: save, n: 5, dirs: [0, 1, 2, 3] },
   dive: { f: (t) => dive(t, 1), n: 6, dirs: [0, 1, 2, 3, 5, 6, 7] }, low: { f: (t) => low(t, 1), n: 6, dirs: [0, 1, 2, 3, 5, 6, 7] },
+  sweep: { f: sweep, n: 5, dirs: ALMOST }, backhand: { f: backhand, n: 5, dirs: ALMOST }, shield: { f: shield, n: 3, loop: true, dirs: ALMOST }, shove: { f: shove, n: 3, dirs: ALMOST },
   fist: { f: fist, n: 6, loop: true, dirs: HALF }, protest: { f: protest, n: 4, loop: true, dirs: HALF },
 };

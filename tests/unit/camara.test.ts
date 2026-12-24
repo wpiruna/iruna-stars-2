@@ -173,7 +173,7 @@ describe('selector de receptor visto desde la grada', () => {
       const drill = makeDrill({ seed: 'grada' });
       const c = camera();
       frameAttack(c, field, field.goalRight, attacker(drill, from).pos, true);
-      drill.setup.lens = c;
+      drill.lens = c;
       const holder = attacker(drill, from);
       const world: PassWorld = { ...drill.passWorld(holder), from: { x: holder.pos.x, y: holder.pos.y, z: 0.75 }, look: (a, b) => c.toScreen(a, b) };
       for (const to of SLOTS) {

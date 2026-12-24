@@ -18,19 +18,45 @@ function frame(dir, pole) {
 
 export const BALL_R = 0.108;
 
-export async function loadSwimmer() {
+/**
+ * Hair tied back in a ponytail: the skull cap of close-cropped hair, and the tail from its tie. The tail hangs from
+ * an empty of its own so that a pose can swing it (`tail`, degrees backwards; `tailSide`, to his left).
+ */
+function ponytail() {
+  const at = V(0, 1.712, -0.112);
+  const group = new THREE.Group(); group.position.copy(at);
+  const path = new THREE.CatmullRomCurve3([V(0, 0, 0.012), V(0, 0.012, -0.03), V(0, -0.018, -0.066), V(0, -0.085, -0.08), V(0, -0.165, -0.07), V(0, -0.235, -0.05)]);
+  const width = [0.013, 0.021, 0.029, 0.031, 0.025, 0.004]; const RINGS = 40, SIDES = 14;
+  const tail = new THREE.TubeGeometry(path, RINGS, 1, SIDES); const p = tail.attributes.position; const c = V(0, 0, 0);
+  for (let i = 0; i <= RINGS; i++) {
+    const u = (i / RINGS) * (width.length - 1), k = Math.min(width.length - 2, Math.floor(u)), w = width[k] + (width[k + 1] - width[k]) * (u - k);
+    path.getPointAt(i / RINGS, c);
+    for (let j = 0; j <= SIDES; j++) { const n = i * (SIDES + 1) + j; p.setXYZ(n, c.x + (p.getX(n) - c.x) * w * 0.92, c.y + (p.getY(n) - c.y) * w, c.z + (p.getZ(n) - c.z) * w); }
+  }
+  tail.computeVertexNormals();
+  const tie = new THREE.Mesh(new THREE.TorusGeometry(0.0165, 0.007, 10, 20)); tie.position.set(0, 0.004, -0.004);
+  const hair = new THREE.Mesh(tail); group.add(hair, tie);
+  return { group, hair, tie };
+}
+
+const BODIES = {
+  hombre: { file: 'cuerpo/Superhero_Male_FullBody', node: 'SuperHero_Male', extra: ['pelo/Hair_Beard', 'pelo/Hair_Buzzed', 'pelo/Hair_SimpleParted'] },
+  mujer: { file: 'cuerpo-mujer/Superhero_Female_FullBody', node: 'Superhero_Female', extra: ['pelo/Hair_BuzzedFemale'] },
+};
+
+export async function loadSwimmer(kind = 'hombre') {
   THREE.DefaultLoadingManager.onError = () => {};
-  const dir = '/fuentes-3d/quaternius/extraido/';
+  const dir = '/fuentes-3d/quaternius/extraido/'; const which = BODIES[kind];
   const loader = new GLTFLoader();
   const warn = console.error; console.error = () => {};
-  const [body, beard, buzz, parted] = await Promise.all(['cuerpo/Superhero_Male_FullBody', 'pelo/Hair_Beard', 'pelo/Hair_Buzzed', 'pelo/Hair_SimpleParted'].map((f) => loader.loadAsync(`${dir}${f}.gltf`)));
+  const [body, ...extra] = await Promise.all([which.file, ...which.extra].map((f) => loader.loadAsync(`${dir}${f}.gltf`)));
   console.error = warn;
   const group = new THREE.Group();
   const model = body.scene;
   group.add(model);
   model.updateMatrixWorld(true);
   const bone = (n) => model.getObjectByName(n);
-  const parts = { skin: model.getObjectByName('SuperHero_Male'), eyes: model.getObjectByName('Eyes'), brows: model.getObjectByName('Eyebrows'), beard: null, cap: new THREE.Group(), ball: null };
+  const parts = { skin: model.getObjectByName(which.node), eyes: model.getObjectByName('Eyes'), brows: model.getObjectByName('Eyebrows'), beard: null, cap: new THREE.Group(), ball: null };
   for (const m of [parts.skin, parts.eyes, parts.brows]) m.frustumCulled = false;
 
   // --- Cap: a shell over the skull, cut from the forehead to the nape, with ear guards and strap.
@@ -38,7 +64,7 @@ export async function loadSwimmer() {
   const p = shell.attributes.position;
   const cutAt = new Set();
   for (let i = 0; i < p.count; i++) {
-    const v = V(p.getX(i) * 0.0855, 1.712 + p.getY(i) * 0.1025, -0.004 + p.getZ(i) * 0.1125);
+    const v = V(p.getX(i) * 0.0885, 1.712 + p.getY(i) * 0.108, -0.004 + p.getZ(i) * 0.1185);
     const cut = 1.7 + (v.z + 0.004) * 0.5;
     if (v.y < cut) { cutAt.add(i); const k = THREE.MathUtils.clamp((cut - v.y) / 0.1, 0, 1); v.y = cut; v.x *= 1 - 0.5 * k; v.z = (v.z + 0.004) * (1 - 0.5 * k) - 0.004; }
     p.setXYZ(i, v.x, v.y, v.z);
@@ -49,18 +75,24 @@ export async function loadSwimmer() {
   const capMesh = new THREE.Mesh(shell);
   const guards = [];
   for (const s of [-1, 1]) {
-    const ring = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16)); ring.scale.set(0.012, 0.036, 0.03); ring.position.set(s * 0.0865, 1.69, -0.004);
-    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12)); hole.scale.set(0.004, 0.0135, 0.0125); hole.position.set(s * 0.0975, 1.69, -0.004); hole.userData.dark = true;
+    const ring = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16)); ring.scale.set(0.012, 0.036, 0.03); ring.position.set(s * 0.0888, 1.69, -0.004);
+    const hole = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12)); hole.scale.set(0.004, 0.0135, 0.0125); hole.position.set(s * 0.0998, 1.69, -0.004); hole.userData.dark = true;
     guards.push(ring, hole);
   }
   const strap = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(-0.088, 1.675, 0), V(-0.066, 1.635, 0.03), V(-0.03, 1.606, 0.066), V(0, 1.6, 0.075), V(0.03, 1.606, 0.066), V(0.066, 1.635, 0.03), V(0.088, 1.675, 0)]), 30, 0.0024, 6));
   parts.cap.add(capMesh, ...guards, strap);
   parts.guards = guards;
   const head = bone('Head');
-  group.add(parts.cap); parts.cap.updateMatrixWorld(true); head.attach(parts.cap);
-  parts.beard = beard.scene.children[0]; group.add(parts.beard); parts.beard.updateMatrixWorld(true); head.attach(parts.beard);
-  // Hair of the people on the deck (no cap): close-cropped, and short with a parting.
-  for (const [k, g] of [['buzz', buzz], ['parted', parted]]) { const m = g.scene.children[0]; parts[k] = m; group.add(m); m.updateMatrixWorld(true); head.attach(m); }
+  const wear = (o) => { group.add(o); o.updateMatrixWorld(true); head.attach(o); return o; };
+  let tail = null;
+  if (kind === 'hombre') {
+    wear(parts.cap);
+    // Hair of the people on the deck (no cap): close-cropped, and short with a parting.
+    for (const [i, k] of ['beard', 'buzz', 'parted'].entries()) parts[k] = wear(extra[i].scene.children[0]);
+  } else {
+    parts.swept = wear(extra[0].scene.children[0]);
+    const pony = ponytail(); tail = wear(pony.group); parts.tail = pony.hair; parts.tie = pony.tie; tail.userData.q = tail.quaternion.clone();
+  }
   const crown = new THREE.Object3D(); crown.position.set(0, 1.735, -0.004); group.add(crown); crown.updateMatrixWorld(true); head.attach(crown);
 
   parts.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 40, 28)); group.add(parts.ball);
@@ -125,6 +157,7 @@ export async function loadSwimmer() {
       b.quaternion.copy(b.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(world)); b.updateMatrixWorld(true);
     }
     rest.Head.b.scale.setScalar(shape.head / 1); rest.neck_01.b.scale.setScalar(1); parts.cap.scale.setScalar(1);
+    if (tail) tail.quaternion.copy(tail.userData.q).multiply(E(k.tail ?? 0, 0, k.tailSide ?? 0));
     const out = {};
     for (const s of ['l', 'r']) {
       const x = s === 'l' ? 1 : -1;

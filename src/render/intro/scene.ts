@@ -50,6 +50,7 @@ export interface SceneConfig {
   ours: Team;
   rival: Team;
   ourCap: 'white' | 'blue';
+  coach: PersonAppearance;
   president: PersonAppearance;
   club: string;
   shot: ShotTuning;
@@ -127,7 +128,9 @@ export class IntroScene implements ViewSource {
           bench: () => this.waiting,
         },
         referee: 'portada',
+        coach: config.coach,
         president: config.president,
+        presidentAtEdge: true,
         rival: rival.id,
         capColors: { 0: config.ourCap, 1: config.ourCap === 'white' ? 'blue' : 'white' },
       },
@@ -357,7 +360,10 @@ export class IntroScene implements ViewSource {
     }
     // The defender's arm, too late.
     (this.theirs[RD] as Swimmer).armUp = bump(span(t, 13.9, 14.9));
-    if (now(BEATS.emilio[0] + 0.15)) play.deck?.mind.shout();
+    if (now(BEATS.emilio[0] + 0.15)) {
+      play.deck?.mind.president.act({ gesture: 'grita', seconds: 2.6 });
+      play.deck?.mind.coaches[0].act({ gesture: 'aplaude', seconds: 2.6 });
+    }
   }
 
   private placeKeepers(t: number, race: boolean): void {
@@ -401,9 +407,9 @@ export class IntroScene implements ViewSource {
       const at = (this.ours[RD] as Swimmer).pos;
       camera.frame({ x: at.x + 0.4, y: at.y - 1.7, ppm: 88 + 10 * span(t, BEHIND[1], BEATS.emilio[0]) }, true);
     } else {
-      // Emilio on the edge, close.
+      // Emilio and Miriam on the edge, close.
       const x = this.play.deck?.mind.coaches[0].x ?? 15;
-      camera.frame({ x: x + 2.7, y: -0.2, ppm: 138 + 6 * (t - BEATS.emilio[0]) }, true);
+      camera.frame({ x: x + 2, y: -0.2, ppm: 138 + 6 * (t - BEATS.emilio[0]) }, true);
     }
   }
 

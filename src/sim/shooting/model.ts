@@ -17,6 +17,28 @@ export type ChargeQuality = 'quick' | 'short' | 'optimal' | 'over';
 export type Landing = 'onTarget' | 'post' | 'bar' | 'wide' | 'over';
 export type KeeperContext = 'open' | 'penalty';
 
+/**
+ * Kinds of shot that come out by themselves, by who shoots and from where (attack/styles.ts): sweep
+ * and backhand of the centre with his back to goal, wrist shot from the wing, cannon from outside.
+ */
+export type ShotStyle = 'plain' | 'sweep' | 'backhand' | 'wrist' | 'cannon';
+
+/** What a kind of shot, or taking it first time, changes: multipliers, and seconds the keeper reads it late. */
+export interface ShotBoost {
+  speed: number;
+  spread: number;
+  /** How much the tight angle opens up the error (1 = all of it). */
+  narrow: number;
+  surprise: number;
+}
+
+interface StyleNumbers {
+  velocidad: number;
+  dispersion: number;
+  angulado: number;
+  sorpresa: number;
+}
+
 interface Range {
   min: number;
   max: number;
@@ -41,6 +63,14 @@ export interface ShotTuning {
   /** Misil: how much faster his shot is (GDD §11.4). */
   misil?: number;
   factorVaselina: number;
+  estilos: {
+    rosca: StyleNumbers;
+    reves: StyleNumbers;
+    muneca: StyleNumbers & { angulo: number; distancia: number };
+    canonazo: StyleNumbers & { distancia: number; presion: number };
+  };
+  /** First-time shot: how close to the arrival of the pass TIRO has to be pressed, and what it gives. */
+  primeras: { antes: number; despues: number; velocidad: number; dispersion: number; sorpresa: Range; cruce: number };
   apuntadoPalo: number;
   alturaApuntado: number;
   bote: { distanciaAntesDeGol: number; perdidaVelocidad: number };
@@ -146,6 +176,10 @@ export interface ShotRequest {
   mode: ShotMode;
   /** 0 = free, 1 = a defender all over the shooter. */
   pressure: number;
+  style?: ShotStyle;
+  /** Taken as the pass arrives. */
+  first?: boolean;
+  boost?: ShotBoost;
 }
 
 export interface ShotPlan {
@@ -168,6 +202,8 @@ export interface ShotPlan {
   bounce?: Vec2;
   /** Fraction of the flight at which the bounce happens. */
   bounceAt?: number;
+  style?: ShotStyle;
+  first?: boolean;
 }
 
 /**
@@ -206,11 +242,11 @@ export function planShot(
   const dy = target.y - request.from.y;
   const dist = Math.max(0.5, Math.hypot(dx, dy));
   // From a tight angle the same angular error spreads further along the goal line.
-  const obliquity = clamp(dx / dist, 0.25, 1);
+  const obliquity = Math.pow(clamp(dx / dist, 0.25, 1), request.boost?.narrow ?? 1);
 
   // --- Error ----------------------------------------------------------------------------------
   let sigma = lerp(t.dispersionA6m.max, t.dispersionA6m.min, accuracy) * Math.pow(dist / 6, t.exponenteDistancia);
-  sigma *= charge.spread * (1 + 0.8 * clamp(request.pressure, 0, 1)) * (1 + 0.5 * tired);
+  sigma *= charge.spread * (request.boost?.spread ?? 1) * (1 + 0.8 * clamp(request.pressure, 0, 1)) * (1 + 0.5 * tired);
   if (request.mode === 'skip') sigma *= t.factorBote;
   if (request.mode === 'lob') sigma *= t.factorVaselina;
   const u = aimU + (rng.gauss() * sigma) / obliquity;
@@ -220,7 +256,7 @@ export function planShot(
 
   // --- Speed and time -------------------------------------------------------------------------
   const top = topSpeed(shooter, t);
-  let speed = top * charge.power;
+  let speed = top * charge.power * (request.boost?.speed ?? 1);
   let arrivalSpeed = speed;
   let flightTime: number;
   let bounce: Vec2 | undefined;
@@ -268,6 +304,8 @@ export function planShot(
   };
   if (bounce) plan.bounce = bounce;
   if (bounceAt !== undefined) plan.bounceAt = bounceAt;
+  if (request.style && request.style !== 'plain') plan.style = request.style;
+  if (request.first) plan.first = true;
   return plan;
 }
 
@@ -281,6 +319,8 @@ export interface KeeperState {
   commit?: { side: AimSide; timing: number };
   /** Extra readiness from watching the shooter wind up (0–1). */
   set?: number;
+  /** Open play: seconds he reads the shot late (a fake, a first-time shot, a backhand). */
+  surprise?: number;
   /** Open play: how far he came off his line to a shooter alone in front of him (0 = not at all; more for a Kamikaze). */
   rushed?: number;
 }
@@ -327,7 +367,7 @@ export function estimateSave(
 
   if (plan.mode === 'lob' && !(context === 'penalty' && state.commit && state.commit.side !== 0)) {
     // A lob gives time, but it drops behind the keeper: it is about reading it and going back.
-    const reaction = lerp(t.vaselina.reaccion.max, t.vaselina.reaccion.min, positioning);
+    const reaction = lerp(t.vaselina.reaccion.max, t.vaselina.reaccion.min, positioning) + (state.surprise ?? 0);
     const backSpeed = lerp(t.vaselina.retroceso.min, t.vaselina.retroceso.max, positioning);
     // On a penalty the keeper is on the line, so there is no water behind them to drop the ball into.
     const depth = context === 'penalty' ? 0 : t.vaselina.profundidad;
@@ -350,7 +390,7 @@ export function estimateSave(
     }
   } else {
     const mode = t.abierto;
-    let reaction = lerp(mode.reaccion.max, mode.reaccion.min, reflexes) - 0.04 * clamp(state.set ?? 0, 0, 1);
+    let reaction = lerp(mode.reaccion.max, mode.reaccion.min, reflexes) - 0.04 * clamp(state.set ?? 0, 0, 1) + (state.surprise ?? 0);
     if (plan.mode === 'skip') reaction += lerp(t.extraReaccionBote.max, t.extraReaccionBote.min, positioning);
     reach = mode.alcance + lerp(mode.estirada.min, mode.estirada.max, reflexes) * Math.max(0, plan.flightTime - reaction);
   }

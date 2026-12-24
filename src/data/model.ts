@@ -40,6 +40,12 @@ export interface PersonAppearance extends Appearance {
   hairColor?: HairColor;
 }
 
+/** Miriam: she follows the match from the edge, shouts, and talks in the time-outs and in «Aprende a jugar». */
+export interface Coach {
+  name: string;
+  looks: PersonAppearance;
+}
+
 export interface Stats {
   speed: number;
   stamina: number;
@@ -111,6 +117,7 @@ export interface Club {
   code: string;
   president: string;
   presidentPhoto?: string;
+  coachPhoto?: string;
   competition: string;
   logo?: string;
 }
@@ -240,6 +247,13 @@ export function toAppearance(data: LooksData): Appearance {
   return out;
 }
 
+/** Our coach: her name and how she looks on the deck. */
+export function toCoach(data: PeopleData): Coach {
+  const looks: PersonAppearance = toAppearance(data.entrenadora);
+  if (data.entrenadora.colorPelo) looks.hairColor = HAIR[data.entrenadora.colorPelo];
+  return { name: data.entrenadora.nombre, looks };
+}
+
 export function toPresident(data: PeopleData): PersonAppearance {
   const out: PersonAppearance = toAppearance(data.emilio);
   if (data.emilio.pelo) out.haircut = HAIRCUT[data.emilio.pelo];
@@ -354,6 +368,7 @@ export function toIntro(data: PortadaData): IntroSettings {
 export function toClub(data: ClubData): Club {
   const club: Club = { name: data.nombre, code: data.siglas, president: data.presidente, competition: data.competicion };
   if (data.fotoPresidente) club.presidentPhoto = data.fotoPresidente;
+  if (data.fotoEntrenadora) club.coachPhoto = data.fotoEntrenadora;
   if (data.logo) club.logo = data.logo;
   return club;
 }

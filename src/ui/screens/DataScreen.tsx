@@ -102,7 +102,7 @@ export function DataScreen() {
               ))}
             </ul>
             <p class="hint">
-              Competición: {data.cup.nombre} · Presidente: {data.club.president} · Reglas: {data.rules.version}
+              Competición: {data.cup.nombre} · Presidente: {data.club.president} · Entrenadora: {data.coach.name} · Reglas: {data.rules.version}
             </p>
           </div>
         )}

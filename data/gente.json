@@ -1,3 +1,5 @@
 {
+  "_nota": "La gente del borde que es alguien. Miriam, la entrenadora (Julián, 24-12-2026): piel clara, pelo oscuro con coleta, camiseta azul del equipo y shorts negros. Emilio, el presidente: aspecto neutro hasta que Julián marque sus rasgos en la página.",
+  "entrenadora": { "nombre": "Miriam", "colorPelo": "negra", "piel": "clara", "complexion": "normal", "altura": "normal" },
   "emilio": { "pelo": "corto", "colorPelo": "castana", "barba": "no", "piel": "clara", "complexion": "normal", "altura": "normal" }
 }

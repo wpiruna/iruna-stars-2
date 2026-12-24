@@ -139,6 +139,11 @@ const PHRASE_LABELS: Record<string, PhraseType> = {
   'emilio previa': 'emilio_previa',
   'emilio tiempo muerto': 'emilio_tiempo_muerto',
   'emilio cambio': 'emilio_cambio',
+  // They are Miriam's now: the names of the sheet from the first game still work.
+  'miriam tiempo muerto': 'emilio_tiempo_muerto',
+  'miriam cambio': 'emilio_cambio',
+  'entrenadora tiempo muerto': 'emilio_tiempo_muerto',
+  'entrenadora cambio': 'emilio_cambio',
   banquillo: 'banquillo',
   gol: 'gol',
   arbitro: 'arbitro',

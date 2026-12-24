@@ -1,7 +1,7 @@
 /**
- * Life on the far deck: the referee walking along the edge and signalling what he whistles, Emilio
- * and the rival's coach following the play from the side, the real substitutes on their benches
- * and the shot clocks in the corners. It only watches the match (state and events); nothing here
+ * Life on the far deck: the referee walking along the edge and signalling what he whistles, Miriam
+ * (our coach) and the rival's following the play from the side, the real substitutes on their
+ * benches with Emilio (the president) beside ours, and the shot clocks in the corners. It only watches the match (state and events); nothing here
  * changes it. Where everybody goes is decided by `DeckMind`, which is pure and has its tests.
  */
 import { Container, Graphics, Sprite, type Renderer } from 'pixi.js';
@@ -21,6 +21,8 @@ const PEOPLE = 0.98;
 const REFEREE_Y = -BESIDE - 0.36;
 const COACH_Y = -BESIDE - 0.56;
 const BENCH_Y = -BESIDE - DECK_SIDE + 0.6;
+/** Emilio, on his feet next to our bench. */
+const PRESIDENT_Y = BENCH_Y + 0.12;
 const SEATS = 5;
 const SEAT_GAP = 1.0;
 
@@ -41,7 +43,12 @@ export interface DeckCast {
   source: DeckSource;
   /** Referee's id (his looks come out of it); null = there is none (training). */
   referee: string | null;
-  president: PersonAppearance;
+  /** Our coach. */
+  coach: PersonAppearance;
+  /** Emilio; null = he has not come (training). */
+  president: PersonAppearance | null;
+  /** Emilio comes to the edge, next to the coach (the end of the title screen). */
+  presidentAtEdge?: boolean;
   /** The rival's id, for its coach; null = nobody comes with him. */
   rival: string | null;
   capColors: Record<TeamSide, 'white' | 'blue'>;
@@ -166,8 +173,10 @@ export class Walker {
 /** Where everybody on the deck goes and what they make of what happens. */
 export class DeckMind {
   readonly referee: Walker;
-  /** Emilio, and the coach of the rival. */
+  /** Ours (Miriam), and the one of the rival. */
   readonly coaches: readonly [Walker, Walker];
+  /** Emilio: he does not walk, he suffers. */
+  readonly president = new Walker(0, 0, 0.8);
   /** Seconds that each bench has left on its feet, or clapping. */
   readonly up: [number, number] = [0, 0];
   readonly clapping: [number, number] = [0, 0];
@@ -199,6 +208,7 @@ export class DeckMind {
       this.up[t] = Math.max(0, this.up[t] - dt);
       this.clapping[t] = Math.max(0, this.clapping[t] - dt);
     }
+    this.president.step(dt, this.president.x);
     // Every now and then, a shout to their own.
     this.nextShout -= dt;
     if (this.nextShout <= 0) {
@@ -208,7 +218,7 @@ export class DeckMind {
     }
   }
 
-  /** Emilio wants to be heard (his speech bubble is up). */
+  /** Our coach wants to be heard (her speech bubble is up). */
   shout(): void {
     this.coaches[0].act({ gesture: 'grita', seconds: 2.6 });
   }
@@ -220,6 +230,7 @@ export class DeckMind {
       this.up[other] = this.clapping[other] = 0;
       this.coaches[team].act({ gesture: 'celebra', seconds: 3.2 }, { gesture: 'aplaude', seconds: 1.4 });
       this.coaches[other].act({ gesture: 'protesta', seconds: 2 });
+      this.president.act(team === 0 ? { gesture: 'celebra', seconds: 3.6 } : { gesture: 'protesta', seconds: 1.8 });
     } else {
       this.clapping[team] = 1.8;
       if (!this.coaches[team].busy) this.coaches[team].act({ gesture: 'aplaude', seconds: 1.5 });
@@ -424,6 +435,7 @@ export class DeckView {
   private readonly people = new Container();
   private readonly referee: PersonView | null;
   private readonly coaches: [PersonView | null, PersonView | null];
+  private readonly president: PersonView | null;
   private readonly seats: [PersonView[], PersonView[]];
   private readonly seated: [(Player | null)[], (Player | null)[]] = [[], []];
   private readonly clocks: ClockView[];
@@ -455,9 +467,12 @@ export class DeckView {
     };
     this.referee = cast.referee === null ? null : person(invented(`arbitro-${cast.referee}`, 0xffffff));
     const boss = cast.president;
-    const emilio = person({ looks: looksFrom(boss), shirt: 0x1f56cf, hair: { cut: boss.haircut ?? 'short', color: hairColor(boss.hairColor) } });
+    this.president = boss && person({ looks: looksFrom(boss), shirt: 0x2f6ce0, hair: { cut: boss.haircut ?? 'short', color: hairColor(boss.hairColor) } });
+    this.mind.president.x = this.seatX(0, -1.5);
+    // The blue T-shirt of the team; her shorts and her ponytail come with the drawing.
+    const coach = person({ looks: looksFrom(cast.coach), shirt: 0x1f56cf, hair: { cut: 'short', color: hairColor(cast.coach.hairColor) } });
     const shirt = RIVAL_SHIRTS[[...(cast.rival ?? '')].reduce((n, c) => n + c.charCodeAt(0), 0) % RIVAL_SHIRTS.length] as number;
-    this.coaches = [emilio, cast.rival === null ? null : person(invented(`tecnico-${cast.rival}`, shirt))];
+    this.coaches = [coach, cast.rival === null ? null : person(invented(`tecnico-${cast.rival}`, shirt))];
     const row = (): PersonView[] => Array.from({ length: SEATS }, () => person({ looks: looksFrom({}) }));
     this.seats = [row(), row()];
     const near = field.width + BESIDE + 0.7;
@@ -495,8 +510,11 @@ export class DeckView {
     this.referee?.place(camera, r.x, REFEREE_Y, `arbitro-${r.gesture}`, r.frame, turnOf(r), r.gesture === 'senala' ? r.way : 1, r.card);
     this.coaches.forEach((view, i) => {
       const c = mind.coaches[i as TeamSide];
-      view?.place(camera, c.x, COACH_Y, `tecnico-${c.gesture}`, c.frame, turnOf(c));
+      view?.place(camera, c.x, COACH_Y, `${i === 0 ? 'entrenadora' : 'tecnico'}-${c.gesture}`, c.frame, turnOf(c));
     });
+    const p = mind.president;
+    if (cast.presidentAtEdge) p.x = mind.coaches[0].x - 1.5;
+    this.president?.place(camera, p.x, cast.presidentAtEdge ? COACH_Y : PRESIDENT_Y, `tecnico-${p.gesture}`, p.frame, 0);
 
     this.furniture.begin();
     for (const team of [0, 1] as const) this.renderBench(camera, team);

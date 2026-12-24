@@ -112,6 +112,7 @@ function dropImageKeys(merged: Merged, failed: Set<string>): void {
   for (const team of merged.teams) if (team.escudo && failed.has(team.escudo)) delete team.escudo;
   for (const referee of merged.referees) if (referee.foto && failed.has(referee.foto)) delete referee.foto;
   if (merged.club.fotoPresidente && failed.has(merged.club.fotoPresidente)) delete merged.club.fotoPresidente;
+  if (merged.club.fotoEntrenadora && failed.has(merged.club.fotoEntrenadora)) delete merged.club.fotoEntrenadora;
   if (merged.club.logo && failed.has(merged.club.logo)) delete merged.club.logo;
 }
 

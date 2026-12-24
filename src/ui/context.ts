@@ -44,7 +44,7 @@ export interface AppActions {
   benchChange(outId: string, inId: string | null): void;
   /** Bench menu: «Cambiar a los cansados» (the tired ones off for the freshest). */
   benchAuto(): void;
-  /** Match: our time-out (only with the ball). Opens the bench with Emilio's advice. */
+  /** Match: our time-out (only with the ball). Opens the bench with the coach's advice. */
   callTimeout(): void;
   configureLab(settings: LabSettings): void;
   resetLabStats(): void;

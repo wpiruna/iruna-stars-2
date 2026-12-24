@@ -69,6 +69,9 @@ export function playerPlaceholder(number: number, keeper: boolean): string {
     </svg>`);
 }
 
+/** Our coach as she is drawn in the game (tools/atletas), for the speech bubbles. */
+export { default as coachPortrait } from '../render/atlas/miriam.webp?url';
+
 /** Person placeholder (referee, president): plain silhouette. 3:4. */
 export function personPlaceholder(kind: 'referee' | 'president'): string {
   const tint = kind === 'referee' ? '#3a3f4b' : '#5a3a1e';

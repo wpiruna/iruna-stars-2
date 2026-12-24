@@ -5,9 +5,9 @@ import tuning from '../../data/tuning.json';
 import { Rng } from '../../src/core/rng';
 import type { Player, Position, Stats, Team } from '../../src/data/model';
 import { FormationsSchema, RulesSchema } from '../../src/data/schema';
-import { AttackDrill, type DefenseStyle } from '../../src/sim/attack/drill';
+import { AttackDrill } from '../../src/sim/attack/drill';
 import type { PadState } from '../../src/sim/attack/control';
-import type { Slot, Swimmer, TeamSide } from '../../src/sim/attack/types';
+import type { DefenseStyle, Slot, Swimmer, TeamSide } from '../../src/sim/attack/types';
 import { fieldFromRules } from '../../src/sim/field';
 import { Match } from '../../src/sim/match/match';
 import { flatLens } from '../../src/sim/view';
@@ -82,6 +82,7 @@ export function makeSwimmer(x: number, y: number, team: TeamSide, stats: Partial
     anticipation: 0,
     speedPenalty: 1,
     contactPressure: 0,
+    fooledUntil: 0,
     energy: 1,
   };
 }
@@ -107,6 +108,10 @@ export function makeDrill(options: DrillOptions = {}): AttackDrill {
   return new AttackDrill({
     field,
     formations,
+    rules,
+    match: tuning.partido,
+    refereeTuning: tuning.arbitro,
+    penalty: tuning.penalti,
     lineup,
     marking,
     keeper: makePlayer('goalkeeper'),

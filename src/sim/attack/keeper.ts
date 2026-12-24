@@ -16,12 +16,16 @@ export class KeeperBody {
   stretch = 0;
   hands = 0.35;
   holding = false;
+  /** He has gone for a fake: until then he reads the shot late. */
+  bittenUntil = 0;
   private error = 0;
   private diving = false;
   private diveFrom = 0;
   private diveTo = 0;
   private diveStart = 0;
   private diveDuration = 0;
+  /** Seconds he stays down after it. */
+  private diveRest = 0.6;
 
   constructor(
     readonly swimmer: Swimmer,
@@ -47,13 +51,22 @@ export class KeeperBody {
     this.u = this.prevU = 0;
     this.stretch = 0;
     this.holding = false;
+    this.bittenUntil = 0;
     this.diving = false;
     this.error = 0;
     this.place();
   }
 
+  /** Fooled: a lunge of `by` metres to where he was shown the shot (0 = only up), and back to his place late. */
+  bite(by: number, seconds: number, now: number): void {
+    this.dive(this.u + by, 0.2, now);
+    this.diveRest = Math.max(0, seconds - 0.2) * 0.5;
+    this.bittenUntil = now + seconds;
+  }
+
   dive(targetU: number, duration: number, now: number): void {
     const limit = this.goal.halfWidth + 0.2;
+    this.diveRest = 0.6;
     this.diving = true;
     this.diveFrom = this.u;
     this.diveTo = clamp(targetU, -limit, limit);
@@ -69,7 +82,7 @@ export class KeeperBody {
       const eased = 1 - (1 - k) * (1 - k);
       this.u = this.diveFrom + (this.diveTo - this.diveFrom) * eased;
       this.stretch = Math.max(this.stretch, clamp(Math.abs(this.diveTo - this.diveFrom) / 1.2, 0, 1) * eased);
-      if (k >= 1 && now - this.diveStart > this.diveDuration + 0.6) this.diving = false;
+      if (k >= 1 && now - this.diveStart > this.diveDuration + this.diveRest) this.diving = false;
     } else {
       this.stretch = Math.max(0, this.stretch - dt * 2);
       if (ball) {

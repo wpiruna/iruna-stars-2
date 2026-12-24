@@ -4,7 +4,7 @@ import path from 'node:path';
 import { compareNames, slugify } from '../datos/texto';
 
 export const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp'] as const;
-export type ImageFolder = 'jugadores' | 'escudos' | 'arbitros' | 'emilio' | 'logo';
+export type ImageFolder = 'jugadores' | 'escudos' | 'arbitros' | 'emilio' | 'entrenadora' | 'logo';
 
 function isImage(name: string): boolean {
   return (IMAGE_EXTENSIONS as readonly string[]).includes(path.extname(name).toLowerCase());
@@ -26,7 +26,7 @@ export class ImageIndex {
   private readonly folders = new Map<ImageFolder, string[]>();
 
   constructor(private readonly assetsDir: string) {
-    for (const folder of ['jugadores', 'escudos', 'arbitros', 'emilio', 'logo'] as const) {
+    for (const folder of ['jugadores', 'escudos', 'arbitros', 'emilio', 'entrenadora', 'logo'] as const) {
       const dir = path.join(assetsDir, folder);
       const files = fs.existsSync(dir)
         ? fs

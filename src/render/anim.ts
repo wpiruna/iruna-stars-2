@@ -8,17 +8,23 @@ import { clamp } from '../core/math';
 
 export type Move =
   | 'float' | 'crawl' | 'dribble' | 'guard' | 'struggle' | 'cheer' | 'fist' | 'protest' | 'block'
-  | 'hold' | 'charge' | 'shoot' | 'pass' | 'receive' | 'keeper' | 'dive' | 'low' | 'save';
+  | 'hold' | 'charge' | 'shoot' | 'pass' | 'receive' | 'keeper' | 'dive' | 'low' | 'save'
+  /** The centre with his back to the goal: sweep and backhand shots, holding on with the ball, pushing to a side. */
+  | 'sweep' | 'backhand' | 'shield' | 'shove';
 
 /** Drawings per move. Same numbers as GESTOS in tools/atletas/gestos.js (a test compares them). */
 export const FRAMES: Record<Move, number> = {
   float: 6, crawl: 10, dribble: 8, guard: 6, struggle: 6, cheer: 6, fist: 6, protest: 4, block: 4,
   hold: 4, charge: 5, shoot: 7, pass: 5, receive: 4, keeper: 6, dive: 6, low: 6, save: 5,
+  sweep: 5, backhand: 5, shield: 3, shove: 3,
 };
 /** Loops: drawings per second (swimming goes by the distance covered instead). */
-const RATE = { float: 6, guard: 6, struggle: 7, cheer: 9, fist: 8, protest: 5, hold: 5, keeper: 6 } as const;
+const RATE = { float: 6, guard: 6, struggle: 7, cheer: 9, fist: 8, protest: 5, hold: 5, keeper: 6, shield: 5 } as const;
 /** Moves played once: drawings per second. */
-const ONCE = { shoot: 20, pass: 16, dive: 15, low: 15, save: 13 } as const;
+const ONCE = { shoot: 20, pass: 16, dive: 15, low: 15, save: 13, sweep: 13, backhand: 13 } as const;
+/** A fake: the arm cocks, starts to come over and goes back (drawings of `charge` and `shoot`). */
+const FAKE = [['charge', 4], ['shoot', 0], ['shoot', 1], ['shoot', 1], ['charge', 4], ['charge', 3]] as const;
+const FAKE_SECONDS = 0.3;
 const DIVES = { dive: true, low: true, save: true } as const;
 /** Under this height of the hands (metres) the keeper goes along the water; near his place, straight up. */
 const LOW_HANDS = 0.3;
@@ -46,6 +52,10 @@ export interface AnimInput {
   struggle: number;
   leftHanded: boolean;
   holding: boolean;
+  /** The centre holds on with the ball. */
+  shielding?: boolean;
+  /** The centre pushes to win the place: the way across the pool (sign of y); 0 = he does not. */
+  pushing?: number;
   /** Seconds until the pass thrown to him arrives; Infinity without one. */
   incoming: number;
   /** Distance and direction of the nearest rival (Infinity if none matters). */
@@ -78,11 +88,15 @@ export class Animator {
   private once: { move: keyof typeof ONCE; time: number; from: number; way: number } | null = null;
   /** What he does for a while if he is let: protest a foul, celebrate his goal. */
   private mood: { move: 'protest' | 'fist'; left: number } | null = null;
+  /** Seconds into a fake; −1 = none. */
+  private faking = -1;
   /** Seconds left of a turn on himself, and to which side. */
   private spinning = 0;
   private spinWay = 1;
   private yaw = 0;
   private diving = false;
+  /** Seconds he has been pushing. */
+  private pushed = 0;
   private caught = 0;
   private held = false;
 
@@ -93,8 +107,14 @@ export class Animator {
   }
 
   /** The ball leaves his hand: the whip goes on from the moment of the release. */
-  release(kind: 'shoot' | 'pass'): void {
-    this.once = { move: kind, time: 0, from: 2, way: 0 };
+  release(kind: 'shoot' | 'pass' | 'sweep' | 'backhand'): void {
+    this.faking = -1;
+    this.once = { move: kind, time: 0, from: kind === 'sweep' || kind === 'backhand' ? 1 : 2, way: 0 };
+  }
+
+  /** The shot that does not come. */
+  fake(): void {
+    this.faking = 0;
   }
 
   /** Hands to the sky after a foul of his, or a fist after his goal. */
@@ -116,6 +136,7 @@ export class Animator {
   reset(): void {
     this.once = this.mood = null;
     this.spinning = 0;
+    this.faking = -1;
     this.diving = this.swimming = this.held = false;
     this.vx = this.vy = 0;
     this.sector = -1;
@@ -162,7 +183,14 @@ export class Animator {
       return this.show('keeper', this.loop('keeper'), s.facing, s);
     }
 
+    if (this.faking >= 0) {
+      this.faking += dt;
+      const step = FAKE[Math.floor((this.faking / FAKE_SECONDS) * FAKE.length)];
+      if (!step || !s.holding) this.faking = -1;
+      else return this.show(step[0], step[1], s.facing, s);
+    }
     if (s.holding) {
+      if (s.shielding && s.rise <= 0.05) return this.show('shield', this.loop('shield'), s.facing, s);
       if (s.rise > 0.05) return this.show('charge', Math.round(clamp(s.rise, 0, 1) * (FRAMES.charge - 1)), s.facing, s);
       if (this.swimming) return this.show('dribble', Math.floor(this.stroke * FRAMES.dribble), Math.atan2(this.vy, this.vx), s);
       if (this.caught > 0) return this.show('receive', FRAMES.receive - 1, s.facing, s);
@@ -173,6 +201,8 @@ export class Animator {
     if (s.cheering) return this.show('cheer', this.loop('cheer'), s.facing, s);
     if (this.mood && speed < 1.2) return this.show('protest', this.loop('protest'), s.facing, s);
     if (s.armUp > 0.1) return this.show('block', Math.round(clamp(s.armUp, 0, 1) * (FRAMES.block - 1)), s.facing, s);
+    if (s.pushing) return this.show('shove', Math.min(FRAMES.shove - 1, Math.floor((this.pushed += dt) * 9)), s.facing, s, s.pushing);
+    this.pushed = 0;
     if (this.swimming && s.struggle < 0.5) return this.show('crawl', Math.floor(this.stroke * FRAMES.crawl), Math.atan2(this.vy, this.vx), s);
     if (s.struggle > 0.25) return this.show('struggle', this.loop('struggle'), s.facing, s);
     if (s.defending && s.rivalNear < 1.5) return this.show('guard', this.loop('guard'), s.rivalAngle, s);
@@ -213,10 +243,20 @@ export class Animator {
       d.dir = left ? dir : (8 - dir) % 8;
       return d;
     }
+    if (move === 'shove') {
+      // Drawn pushing to his left: which side that is depends on where he faces.
+      const left = Math.cos(facing) * -way > 0;
+      d.mirror = !left;
+      d.dir = left ? dir : (8 - dir) % 8;
+      if (d.dir === 4) d.dir = 3;
+      return d;
+    }
     // With the ball the hand matters; in the rest, half of the directions are the mirror image.
-    const handed = move === 'hold' || move === 'charge' || move === 'shoot' || move === 'pass' || move === 'receive';
+    const handed = move === 'hold' || move === 'charge' || move === 'shoot' || move === 'pass' || move === 'receive' || move === 'sweep' || move === 'backhand' || move === 'shield';
     d.mirror = handed ? s.leftHanded : dir > 4;
     d.dir = d.mirror ? (8 - dir) % 8 : dir;
+    // Nobody looks straight at the goal line with his back to the goal: those are not drawn.
+    if (d.dir === 4 && (move === 'sweep' || move === 'backhand' || move === 'shield')) d.dir = 3;
     return d;
   }
 }

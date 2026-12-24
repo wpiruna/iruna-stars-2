@@ -17,7 +17,8 @@ import { flatLens } from '../sim/view';
 import type { QualityProfile } from '../render/quality';
 import { AttackDrill } from '../sim/attack/drill';
 import { pickLineup } from '../sim/attack/formation';
-import type { AttackEvent, AttackResult, Slot } from '../sim/attack/types';
+import type { AttackResult, Slot } from '../sim/attack/types';
+import type { MatchEvent } from '../sim/match/types';
 import { pickKeeper } from '../sim/duel/shootout';
 import { fieldFromRules } from '../sim/field';
 import { emptyHud, hud, type AttackScenario, type BannerTone } from '../ui/hud';
@@ -63,7 +64,7 @@ export interface AttackOptions {
   /** Their keeper (default: the rival's best). */
   keeper?: Player;
   /** Sees every event of the drill. */
-  observer?: (event: AttackEvent) => void;
+  observer?: (event: MatchEvent) => void;
   /** No "ATAQUE N" captions. */
   quiet?: boolean;
   /** Metres of pool kept free above the attack (room for the tutorial's coach card). */
@@ -99,6 +100,10 @@ export class AttackSession implements Session {
       formations: data.formations,
       lineup: pickLineup(data.ourTeam.players, slots, data.tuning.ataque.zona.mano),
       marking: options.noDefence ? new Map() : pickLineup(rival.players, slots, data.tuning.ataque.zona.mano),
+      rules: data.rules,
+      match: data.tuning.partido,
+      refereeTuning: data.tuning.arbitro,
+      penalty: data.tuning.penalti,
       keeper: options.keeper ?? pickKeeper(rival),
       defenseStyle: rival.style === 'defensive' ? 'zone' : 'press',
       possession: {
@@ -136,7 +141,7 @@ export class AttackSession implements Session {
         deck: this.trainingDeck(),
       },
     );
-    this.drill.setup.lens = this.attackView.camera;
+    this.drill.lens = this.attackView.camera;
     this.view = this.attackView.view;
     // Thursday training: the water, but nobody in the stands.
     deps.sfx.startAmbience({ crowd: false });
@@ -157,7 +162,7 @@ export class AttackSession implements Session {
     if (!options.quiet) this.banner('ATAQUE 1', 'neutral', 'Monta la jugada');
   }
 
-  /** Emilio watches the training; there is no referee and nobody waits on a bench. */
+  /** Miriam runs the training; there is no referee and nobody waits on a bench. */
   private trainingDeck(): DeckCast {
     const { drill } = this;
     const { data, save } = this.deps;
@@ -175,7 +180,8 @@ export class AttackSession implements Session {
         bench: () => NOBODY,
       },
       referee: null,
-      president: data.president,
+      coach: data.coach.looks,
+      president: null,
       rival: null,
       capColors: capsOf(save.settings.cap),
     };
@@ -222,7 +228,7 @@ export class AttackSession implements Session {
       .map((c) => `${c.receiver.player.number}:${c.score.toFixed(2)} r${c.risk.toFixed(2)} ${c.angleError.toFixed(0)}°`)
       .join(' | ');
     const drives = [...d.drives.values()].map((v) => `${v.driver.player.number}:${v.phase} reac ${v.reaction.toFixed(2)}`).join(', ');
-    return `${d.phase} · balón ${holder} · boya ${d.post.toFixed(2)}${preview ? ` · pase ${preview}` : ''}${drives ? ` · entradas ${drives}` : ''}`;
+    return `${d.phase} · balón ${holder} · boya ${d.match.post.toFixed(2)}${preview ? ` · pase ${preview}` : ''}${drives ? ` · entradas ${drives}` : ''}`;
   }
 
   private banner(text: string, tone: BannerTone, detail?: string): void {
@@ -233,12 +239,13 @@ export class AttackSession implements Session {
     const state = hud.get().attack;
     const clock = Math.ceil(this.drill.clock);
     const s = this.drill.stats;
-    if (!state || (clock === this.lastClock && state.goals === s.goals && state.attacks === s.attacks && state.shots === s.shots && state.turnovers === s.turnovers)) return;
+    const { padMode } = this.drill.match;
+    if (!state || (clock === this.lastClock && state.padMode === padMode && state.goals === s.goals && state.attacks === s.attacks && state.shots === s.shots && state.turnovers === s.turnovers)) return;
     this.lastClock = clock;
-    hud.set({ attack: { ...state, clock, attacks: s.attacks, goals: s.goals, shots: s.shots, turnovers: s.turnovers } });
+    hud.set({ attack: { ...state, clock, attacks: s.attacks, goals: s.goals, shots: s.shots, turnovers: s.turnovers, padMode } });
   }
 
-  private handle(event: AttackEvent): void {
+  private handle(event: MatchEvent): void {
     const { sfx, save } = this.deps;
     this.attackView.onEvent(event);
     this.options.observer?.(event);
@@ -261,6 +268,16 @@ export class AttackSession implements Session {
         break;
       case 'driveFree':
         sfx.play('charge', 1);
+        break;
+      case 'fake':
+        sfx.play('splash', event.bitten || event.keeper ? 0.6 : 0.3);
+        if (save.settings.vibration) vibrate(event.bitten || event.keeper ? [14, 30, 14] : 12);
+        break;
+      case 'pushChoice':
+        sfx.play('click');
+        break;
+      case 'postFight':
+        sfx.play('splash', event.won ? 0.6 : 0.3);
         break;
       case 'release':
         this.lastShotKmh = Math.round(event.plan.speed * 3.6);

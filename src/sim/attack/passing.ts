@@ -309,7 +309,9 @@ export function choosePass(world: PassWorld, aim: Vec2, previous: Swimmer | null
   const w = t.pesos;
   const candidates: PassCandidate[] = inCone.map((receiver) => {
     const base = evaluatePass(world, receiver, t);
-    const angleError = offAim(world, aim, base.point);
+    // On a drive the ball goes ahead of him, but whoever passes may point at him or at where he is going.
+    const ahead = offAim(world, aim, base.point);
+    const angleError = world.drives.has(receiver) ? Math.min(ahead, angleTo(receiver)) : ahead;
     const angleScore = 1 - Math.min(1, (angleError / cone) ** 2);
     const distanceScore = 1 - clamp((base.distance - 3) / 9, 0, 1);
     const score =

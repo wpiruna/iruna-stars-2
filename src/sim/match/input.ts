@@ -11,10 +11,11 @@ import type { AttackTuning } from '../attack/types';
  * - attack: our player has the ball in a set attack (F2 grammar).
  * - carry: our player has the ball on the break: hold to swim with it, tap to pass.
  * - keeper: our keeper has the ball: tap to pass.
+ * - post: our centre is about to push: a flick of the pad says to which side.
  * - defend: they have the ball (or it is loose): tap to switch defender, hold to swim.
  * - sprint: swim-off, mash HABILIDAD.
  */
-export type ControlContext = 'none' | 'sprint' | 'attack' | 'carry' | 'keeper' | 'defend';
+export type ControlContext = 'none' | 'sprint' | 'attack' | 'carry' | 'keeper' | 'post' | 'defend';
 
 export type MatchIntent =
   | AttackIntent
@@ -23,6 +24,7 @@ export type MatchIntent =
   | { type: 'tap'; x: number; y: number }
   | { type: 'skillTap' }
   | { type: 'skillPress' }
+  | { type: 'push'; x: number; y: number }
   | { type: 'contactStart' }
   | { type: 'contactEnd' };
 
@@ -88,8 +90,11 @@ export class MatchInput {
         break;
       case 'carry':
         if (shotDown) out.push({ type: 'shotStart' });
-        if (shotUp) out.push({ type: 'shotRelease' });
-        if (skillDown) {
+        if (shotUp) out.push({ type: skillUp || pad.skill ? 'shotCancel' : 'shotRelease' });
+        // With the arm up, HABILIDAD is the fake.
+        if (pad.shot && skillDown && !shotDown) out.push({ type: 'fake' });
+        if (pad.shot || shotUp) this.skillMoved = true;
+        else if (skillDown) {
           this.skillDownAt = this.now;
           this.skillMoved = active;
         }
@@ -106,6 +111,16 @@ export class MatchInput {
         break;
       case 'keeper':
         this.readPad(pad, active, dtMs, out, false);
+        break;
+      case 'post':
+        // TIRO is still the one with the ball: he shoots, and the centre sorts himself out.
+        if (shotDown) out.push({ type: 'shotStart' });
+        if (this.latched) {
+          if (!active) this.latched = false;
+        } else if (magnitude > 0.45) {
+          out.push({ type: 'push', x: pad.x / magnitude, y: pad.y / magnitude });
+          this.latched = true;
+        }
         break;
       case 'defend':
         if (skillDown) out.push({ type: 'skillTap' });

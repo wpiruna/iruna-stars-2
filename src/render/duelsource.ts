@@ -3,9 +3,8 @@
  * the shooting lab are drawn by the same view as the match.
  */
 import type { Player } from '../data/model';
-import type { Charging } from '../sim/attack/drill';
 import type { KeeperBody } from '../sim/attack/keeper';
-import type { AttackEvent, BallState, ShotFlight, Swimmer, TeamSide } from '../sim/attack/types';
+import type { AttackEvent, BallState, Charging, ShotFlight, Swimmer, TeamSide } from '../sim/attack/types';
 import type { Duel, DuelEvent } from '../sim/duel/duel';
 import type { Goal } from '../sim/field';
 import type { ViewSource } from './playview';
@@ -39,6 +38,7 @@ export function puppet(id: string, player: Player, team: TeamSide, keeper: boole
     anticipation: 0,
     speedPenalty: 1,
     contactPressure: 0,
+    fooledUntil: 0,
     energy: 1,
   };
 }

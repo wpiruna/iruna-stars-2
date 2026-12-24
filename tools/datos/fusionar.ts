@@ -337,6 +337,13 @@ export function mergeData(
     }
   }
 
+  // The coach has her drawing; a photo in assets/entrenadora/, if there is one, takes its place.
+  const coachPhoto = images.list('entrenadora')[0];
+  if (coachPhoto) {
+    club.fotoEntrenadora = 'entrenadora';
+    imageJobs.push({ key: 'entrenadora', source: images.pathOf('entrenadora', coachPhoto), kind: 'retrato' });
+  }
+
   const logo = images.find('logo', 'logo');
   if (logo) {
     club.logo = 'logo';

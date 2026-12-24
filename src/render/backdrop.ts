@@ -80,7 +80,7 @@ export class Backdrop {
       capColors: { 0: 'white', 1: 'blue' },
       crowd: true,
       club: data.club.name,
-      deck: matchDeck(this.match, { referee: data.referees[this.rival % Math.max(1, data.referees.length)]?.id ?? 'neutral', president: data.president, rival: rival.id, capColors: { 0: 'white', 1: 'blue' } }),
+      deck: matchDeck(this.match, { referee: data.referees[this.rival % Math.max(1, data.referees.length)]?.id ?? 'neutral', coach: data.coach.looks, president: data.president, rival: rival.id, capColors: { 0: 'white', 1: 'blue' } }),
     });
     // Only the play: no names, arrows or captions behind the menus.
     this.play.setReplay(true);

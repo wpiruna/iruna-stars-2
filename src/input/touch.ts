@@ -11,6 +11,8 @@ const DEAD_ZONE = 0.18;
 const PAD_RADIUS_REM = 4.6;
 /** The floating pad never appears closer than this to the screen edge (iOS back gesture). */
 const EDGE_MARGIN_PX = 24;
+/** How close to HABILIDAD the thumb sliding from TIRO has to get, in radii of the button. */
+const SLIDE_REACH = 1.15;
 
 function el(className: string, text = ''): HTMLDivElement {
   const node = document.createElement('div');
@@ -39,6 +41,7 @@ export class TouchControls implements TouchLike {
   private knobX = 0;
   private knobY = 0;
   private dirty = true;
+  private slid = false;
 
   constructor(host: HTMLElement, onPause: () => void) {
     this.pad.appendChild(this.knob);
@@ -50,8 +53,15 @@ export class TouchControls implements TouchLike {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
       this.zone.addEventListener(type, (event) => this.padUp(event));
     }
-    this.bindButton(this.shot, (down) => (this.state.shot = down));
+    this.bindButton(this.shot, (down) => {
+      this.state.shot = down;
+      if (!down) this.slide(false);
+    });
     this.bindButton(this.skill, (down) => (this.state.skill = down));
+    // A fake with one thumb: from TIRO, without lifting it, on to HABILIDAD (GDD-II §4).
+    this.shot.addEventListener('pointermove', (event) => {
+      if (this.state.shot) this.slide(this.over(this.skill, event));
+    });
     this.pause.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       this.lastUsed = performance.now();
@@ -86,7 +96,7 @@ export class TouchControls implements TouchLike {
     this.padPointer = null;
     this.state.touching = false;
     this.state.x = this.state.y = 0;
-    this.state.shot = this.state.skill = false;
+    this.state.shot = this.state.skill = this.slid = false;
     this.knobX = this.knobY = 0;
     this.pad.classList.remove('pad--active');
     this.shot.classList.remove('tbtn--down');
@@ -101,6 +111,21 @@ export class TouchControls implements TouchLike {
     if (!this.fixed) this.pad.style.transform = `translate(${this.originX}px, ${this.originY}px) translate(-50%, -50%)`;
     else this.pad.style.transform = '';
     this.knob.style.transform = `translate(${this.knobX * this.radius * 0.62}px, ${this.knobY * this.radius * 0.62}px)`;
+  }
+
+  /** The thumb that holds TIRO is (or is no longer) on HABILIDAD. */
+  private slide(on: boolean): void {
+    if (on === this.slid) return;
+    this.slid = on;
+    this.state.skill = on;
+    this.skill.classList.toggle('tbtn--down', on);
+  }
+
+  private over(button: HTMLElement, event: PointerEvent): boolean {
+    const box = button.getBoundingClientRect();
+    const x = event.clientX - (box.left + box.width / 2);
+    const y = event.clientY - (box.top + box.height / 2);
+    return Math.hypot(x, y) < (box.width / 2) * SLIDE_REACH;
   }
 
   private bindButton(button: HTMLElement, set: (down: boolean) => void): void {

@@ -3,7 +3,7 @@ import { AttackInput, type AttackIntent, type PadState } from '../../src/sim/att
 import { Rng } from '../../src/core/rng';
 import { insidePoint, rollReaction } from '../../src/sim/attack/drive';
 import { assignSlots, pickLineup, toGoal } from '../../src/sim/attack/formation';
-import type { AttackEvent, Slot } from '../../src/sim/attack/types';
+import type { Slot } from '../../src/sim/attack/types';
 import { attacker, makeDrill, makePlayer, NEUTRAL, run, T, untilLive } from './escena';
 
 // ---------------------------------------------------------------------------------------------
@@ -70,9 +70,11 @@ describe('gramática de controles en ataque posicional', () => {
     expect(kinds(intents)).toEqual(['selectClear', 'order']);
   });
 
-  it('un toque corto de HABILIDAD sin dirección es la acción del poseedor; uno largo, nada', () => {
+  it('un toque corto de HABILIDAD sin dirección es la acción del poseedor; mantenida, aguantar el balón', () => {
     expect(kinds(feed(fresh(), [[{ skill: true }, 6], [{}, 1]]))).toEqual(['skill']);
-    expect(kinds(feed(fresh(), [[{ skill: true }, 30], [{}, 1]]))).toEqual([]);
+    expect(kinds(feed(fresh(), [[{ skill: true }, 30], [{}, 1]]))).toEqual(['skillHold', 'skillHoldEnd']);
+    // Holding it and then pointing at somebody is still a drive.
+    expect(kinds(feed(fresh(), [[{ skill: true }, 30], [{ skill: true, x: 1 }, 5], [{}, 2]]))).toEqual(['skillHold', 'skillHoldEnd', 'selectClear', 'order']);
   });
 
   it('justo después de soltar HABILIDAD el pad no pasa hasta volver al centro', () => {
@@ -83,6 +85,16 @@ describe('gramática de controles en ataque posicional', () => {
   it('con TIRO pulsado el pad apunta el tiro: ni pases ni entradas', () => {
     const intents = feed(fresh(), [[{ shot: true }, 3], [{ shot: true, x: 0, y: -1 }, 20], [{ x: 0, y: -1 }, 3], [{}, 2]]);
     expect(kinds(intents)).toEqual(['shotStart', 'shotRelease']);
+  });
+
+  it('con TIRO mantenido, un toque de HABILIDAD es un amago; soltar TIRO con ella pulsada se queda el balón', () => {
+    const fake = feed(fresh(), [[{ shot: true }, 20], [{ shot: true, skill: true }, 4], [{ shot: true }, 30], [{}, 2]]);
+    expect(kinds(fake)).toEqual(['shotStart', 'fake', 'shotRelease']);
+    // The thumb that slides from TIRO to HABILIDAD and is lifted there.
+    const kept = feed(fresh(), [[{ shot: true }, 20], [{ shot: true, skill: true }, 10], [{}, 5]]);
+    expect(kinds(kept)).toEqual(['shotStart', 'fake', 'shotCancel']);
+    // And nothing is left hanging: the next flick is a pass.
+    expect(kinds(feed(fresh(), [[{ shot: true, skill: true }, 6], [{}, 4], [{ x: 1 }, 4], [{}, 1]])).at(-1)).toBe('pass');
   });
 
   it('pulsar TIRO a mitad de una previsualización la cancela', () => {
@@ -135,7 +147,7 @@ describe('puestos y formación 3-3', () => {
 // The drill
 // ---------------------------------------------------------------------------------------------
 
-const types = (events: AttackEvent[]): string[] => events.map((e) => e.type);
+const types = (events: { type: string }[]): string[] => events.map((e) => e.type);
 
 describe('ataque posicional', () => {
   it('pase al boya con un toque → → lo recibe; TIRO → tira; el ataque termina y empieza otro', () => {
@@ -295,7 +307,7 @@ describe('boya', () => {
         drill.step(NEUTRAL);
         if (drill.phase !== 'live') break;
         if (s > 120) {
-          sum += drill.post;
+          sum += drill.match.post;
           n++;
         }
       }
@@ -315,7 +327,7 @@ describe('boya', () => {
     const defender = drill.defenderOf(boya)!;
     const settle = (post: number): number => {
       for (let i = 0; i < 90; i++) {
-        drill.post = post;
+        drill.match.post = post;
         drill.step(NEUTRAL);
       }
       return toGoal(drill.goal, defender.pos).distance - toGoal(drill.goal, boya.pos).distance;
@@ -325,14 +337,13 @@ describe('boya', () => {
     expect(settle(-1)).toBeGreaterThan(0.3);
   });
 
-  it('HABILIDAD + dirección hacia el boya es lucha por la posición, no una entrada', () => {
-    const drill = makeDrill({ seed: 'lucha', attack: { boya: { skill: 10 } }, defense: { boya: { defense: 1, aggression: 1 } } });
+  it('HABILIDAD + dirección hacia el boya es lucha por la posición, no una entrada; sin decir el lado, empuja él solo', () => {
+    const drill = makeDrill({ seed: 'lucha', attack: { boya: { skill: 10 }, cierre: { skill: 10 } }, defense: { boya: { defense: 1, aggression: 1 }, cierre: { defense: 1 } } });
     untilLive(drill);
-    const events = [...run(drill, { skill: true }, 1), ...run(drill, { skill: true, x: 1 }, 5), ...run(drill, {}, 70)];
+    const events = [...run(drill, { skill: true }, 1), ...run(drill, { skill: true, x: 1 }, 5), ...run(drill, {}, 150)];
     expect(types(events)).not.toContain('driveStart');
-    const fight = events.find((e) => e.type === 'postFight');
-    expect(fight).toBeDefined();
-    expect(drill.fightChance(attacker(drill, 'boya'), drill.defenderOf(attacker(drill, 'boya')))).toBeGreaterThan(0.75);
+    expect(types(events)).toContain('pushChoice');
+    expect(types(events)).toContain('postFight');
   });
 });
 

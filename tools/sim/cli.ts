@@ -53,10 +53,15 @@ const motives: Record<string, number> = {};
 /** Possessions that reach the set attack (GDD §4), the shot clock left when they do, and how the others end. */
 const settle = { possessions: 0, reached: 0, clockSum: 0, lost: {} as Record<string, number> };
 
+const KIND: Record<string, string> = { sweep: 'rosca', backhand: 'revés', wrist: 'muñeca', cannon: 'cañonazo' };
 const rng = new Rng(String(args.semilla ?? 'sim'));
 const totals = { goals: 0, shots: 0, onTarget: 0, turnovers: 0, counters: 0, finished: 0, higherWins: 0, decided: 0, draws: 0 };
 const phaseTime: Partial<Record<MatchPhase, number>> = {};
 const reasons: Record<string, number> = {};
+/** Attack of the E3: shots and goals of each kind, fakes and who bites, and the centre's duel. */
+const kinds: Record<string, [shots: number, goals: number]> = {};
+const tricks = { fakes: 0, defender: 0, keeper: 0, pushes: 0, pushesWon: 0, turns: 0, turnsWon: 0, holds: 0, holdFouls: 0 };
+let kind = '';
 const shotsBy: Record<string, number> = {};
 const goalsBy: Record<string, number> = {};
 /** Energy (GDD §11.2): changes made from the bench, and how those in the water end each period. */
@@ -102,6 +107,8 @@ for (let i = 0; i < matches; i++) {
   const neutral = { x: 0, y: 0, touching: false, shot: false, skill: false };
   let steps = 0;
   const limit = 60 * ((rules.partido.periodos * periodSeconds) / clockSpeed + 600);
+  let faked: unknown = null;
+  let shield = -1000;
   let shotPhase = '';
   let pending = false;
   let current: { reached: boolean } | null = null;
@@ -151,6 +158,33 @@ for (let i = 0; i < matches; i++) {
         settle.clockSum += match.shotClock;
       } else if (e.type === 'goal') close('gol');
       else if (e.type === 'foul' && (e.sanction === 'penalty' || e.sanction === 'violent')) close(e.sanction);
+      if (e.type === 'fake') {
+        tricks.fakes++;
+        if (e.bitten) tricks.defender++;
+        if (e.keeper) tricks.keeper++;
+        faked = e.who;
+      } else if (e.type === 'postFight') {
+        tricks.pushes++;
+        if (e.won) tricks.pushesWon++;
+      } else if (e.type === 'turn') {
+        tricks.turns++;
+        if (e.won) tricks.turnsWon++;
+      } else if (e.type === 'shield') {
+        tricks.holds++;
+        shield = steps;
+      } else if (e.type === 'foul' && steps - shield < 160 && !e.offensive && e.sanction !== 'ordinary') {
+        tricks.holdFouls++;
+        shield = -1000;
+      }
+      if (e.type === 'release' && match.phase !== 'penalty') {
+        kind = faked === e.who ? 'tras amago' : e.plan.first ? 'de primeras' : (KIND[e.plan.style ?? 'plain'] ?? 'normal');
+        faked = null;
+        (kinds[kind] ??= [0, 0])[0]++;
+      } else if (e.type === 'penalty') kind = '';
+      else if (e.type === 'goal' && kind) {
+        (kinds[kind] ??= [0, 0])[1]++;
+        kind = '';
+      }
       if (e.type === 'possession') {
         possessions++;
         reasons[e.reason] = (reasons[e.reason] ?? 0) + 1;
@@ -218,6 +252,8 @@ console.log(`Empates: ${totals.draws} · gana el de más nivel: ${totals.higherW
 console.log(`Posesiones por equipo: ${(possessions / n).toFixed(1)} · duración media ${(live / possessions).toFixed(1)} s · cambios por: ${Object.entries(reasons).map(([k, v]) => `${k} ${(v / n).toFixed(1)}`).join(', ')}`);
 console.log(`Pases por equipo: ${(passes / n).toFixed(1)} · riesgo medio ${(riskSum / Math.max(1, passes)).toFixed(3)} · pases que no llegan al receptor: ${(missedPasses / n).toFixed(1)}`);
 console.log(`Tiros por fase: ${Object.entries(shotsBy).map(([k, v]) => `${k} ${(v / n).toFixed(1)} (goles ${((goalsBy[k] ?? 0) / n).toFixed(1)})`).join(' · ')}`);
+console.log(`Tiros por tipo: ${Object.entries(kinds).sort((x, y) => y[1][0] - x[1][0]).map(([k, [shots, goals]]) => `${k} ${(shots / n).toFixed(1)} (${((100 * goals) / Math.max(1, shots)).toFixed(0)} %)`).join(' · ')}`);
+console.log(`Amagos por equipo: ${(tricks.fakes / n).toFixed(1)} · pica el defensor ${((100 * tricks.defender) / Math.max(1, tricks.fakes)).toFixed(0)} % y el portero ${((100 * tricks.keeper) / Math.max(1, tricks.fakes)).toFixed(0)} % · boya: luchas ${(tricks.pushes / n).toFixed(1)} (gana ${((100 * tricks.pushesWon) / Math.max(1, tricks.pushes)).toFixed(0)} %), giros ${(tricks.turns / n).toFixed(1)} (${((100 * tricks.turnsWon) / Math.max(1, tricks.turns)).toFixed(0)} %), aguanta ${(tricks.holds / n).toFixed(1)} y saca falta en ${((100 * tricks.holdFouls) / Math.max(1, tricks.holds)).toFixed(0)} %`);
 console.log(`Tiempo con el balón en juego: transición ${((100 * (phaseTime.transition ?? 0)) / live).toFixed(0)} % · posicional ${((100 * (phaseTime.positional ?? 0)) / live).toFixed(0)} %`);
 const lost = Object.entries(settle.lost).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${((100 * v) / settle.possessions).toFixed(0)} %`).join(', ');
 console.log(`Posesiones que llegan al ataque en estático: ${((100 * settle.reached) / Math.max(1, settle.possessions)).toFixed(0)} % · reloj de posesión al llegar ${(settle.clockSum / Math.max(1, settle.reached)).toFixed(1)} s · las que no, por: ${lost}`);

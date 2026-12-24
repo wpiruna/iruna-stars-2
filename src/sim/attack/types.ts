@@ -1,6 +1,7 @@
 /** Shared types of the positional-attack simulation (GDD §6–7). */
 import type { Player } from '../../data/model';
 import type { Vec2, Vec3 } from '../field';
+import type { Aim } from '../duel/duel';
 import type { SaveEstimate, ShotOutcome, ShotPlan } from '../shooting/model';
 
 export type AttackTuning = (typeof import('../../../data/tuning.json'))['ataque'];
@@ -51,6 +52,8 @@ export interface Swimmer {
   speedPenalty: number;
   /** 0–1: extra pressure on this swimmer's shot from a defender's contact. Set each step. */
   contactPressure: number;
+  /** He went up for a shot that was a fake: out of the play until this time. */
+  fooledUntil: number;
   /** 0–1: energy bar (GDD §11.2). Only the match spends it; drills and shoot-outs stay at 1. */
   energy: number;
   /** Sent off for a while: swimming to (or waiting in) the re-entry area, out of the play. */
@@ -102,6 +105,23 @@ export interface BallState {
   lastTouch: Swimmer | null;
 }
 
+export type DefenseStyle = 'press' | 'zone';
+
+/** Somebody with the arm up, about to shoot. */
+export interface Charging {
+  shooter: Swimmer;
+  time: number;
+  charge: number;
+  aim: Aim;
+}
+
+/** The team-mate that HABILIDAD + pad is pointing at. */
+export interface Selection {
+  swimmer: Swimmer;
+  /** Where the drive would go; null for the centre (a fight for position). */
+  destination: Vec2 | null;
+}
+
 export type AttackResult = 'goal' | 'save' | 'miss' | 'steal' | 'intercept' | 'clock' | 'loose';
 
 export type AttackEvent =
@@ -115,11 +135,19 @@ export type AttackEvent =
   | { type: 'driveFree'; driver: Swimmer }
   | { type: 'driveEnd'; driver: Swimmer; result: 'free' | 'drag' | 'fail' }
   | { type: 'noDrive'; at: Vec2 }
-  | { type: 'postFight'; boya: Swimmer; won: boolean }
-  | { type: 'turn'; boya: Swimmer; won: boolean }
+  /** Our centre is about to push: the pad says to which side. */
+  | { type: 'pushChoice'; boya: Swimmer }
+  /** `side`: the way across the pool (sign of y); `read`: against where the defender leant (1 = to the side he had left). */
+  | { type: 'postFight'; boya: Swimmer; won: boolean; side: -1 | 0 | 1; read: -1 | 0 | 1 }
+  | { type: 'turn'; boya: Swimmer; won: boolean; side: -1 | 0 | 1; read: -1 | 0 | 1 }
+  /** The centre holds on with the ball, his body in between. */
+  | { type: 'shield'; who: Swimmer }
   | { type: 'escape'; who: Swimmer }
   | { type: 'steal'; by: Swimmer; from: Swimmer }
   | { type: 'chargeStart'; who: Swimmer }
+  /** A shot that does not come: who went up for it, and whether the keeper moved. */
+  | { type: 'fake'; who: Swimmer; bitten: Swimmer | null; keeper: boolean }
+  | { type: 'armDown'; who: Swimmer }
   | { type: 'release'; plan: ShotPlan; who: Swimmer }
   | { type: 'block'; by: Swimmer }
   | { type: 'bounce'; at: Vec2; speed: number }

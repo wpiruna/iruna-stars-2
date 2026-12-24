@@ -44,7 +44,8 @@ try {
     fs.mkdirSync(out, { recursive: true }); for (const f of fs.readdirSync(out)) if (/^jugadores-\d+\.webp$/.test(f)) fs.rmSync(path.join(out, f));
     fs.writeFileSync(path.join(out, 'jugadores.json'), `${await run('meta')}\n`); let bytes = 0;
     for (let i = 0; i < (await run('info.laminas.length')); i++) { const png = Buffer.from((await run(`lamina(${i})`)).split(',')[1], 'base64'); const info = await sharp(png).webp({ quality: 66, alphaQuality: 80, effort: 6 }).toFile(path.join(out, `jugadores-${i}.webp`)); bytes += info.size; }
-    console.log(`Láminas: ${(bytes / 1024).toFixed(0)} KB`);
+    const face = await sharp(Buffer.from((await run('retrato')).split(',')[1], 'base64')).webp({ quality: 82, effort: 6 }).toFile(path.join(out, 'miriam.webp'));
+    console.log(`Láminas: ${(bytes / 1024).toFixed(0)} KB · retrato de Miriam: ${(face.size / 1024).toFixed(0)} KB`);
   }
   ws.close();
 } finally { chrome.kill(); server.close(); }

@@ -155,7 +155,7 @@ export class PlaySession {
       deck: {
         source: { ball: this.source.ball.pos, attacking: 0, settled: true, shotClock: null, goalOf: () => goal, bench: (team) => waiting[team] },
         referee: data.referees[0]?.id ?? 'neutral',
-        president: data.president,
+        coach: data.coach.looks, president: data.president,
         rival: rival.id,
         capColors: capsOf(save.settings.cap),
       },

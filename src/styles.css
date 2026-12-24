@@ -1849,8 +1849,8 @@ kbd {
   color: var(--ink);
 }
 
-/* Emilio shouting from the bench. */
-.emilio {
+/* The coach shouting from the edge. */
+.shout {
   position: absolute;
   top: calc(5.2rem + var(--safe-t));
   left: calc(1rem + var(--safe-l));
@@ -1858,9 +1858,9 @@ kbd {
   align-items: center;
   gap: 0.5rem;
   pointer-events: none;
-  animation: emilio-in 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
+  animation: shout-in 0.4s cubic-bezier(0.2, 1.3, 0.4, 1) both;
 }
-.emilio__face {
+.shout__face {
   flex: none;
   display: block;
   overflow: hidden;
@@ -1868,14 +1868,14 @@ kbd {
   border: 0.18rem solid var(--yellow);
   border-radius: 50%;
 }
-.emilio__face img {
+.shout__face img {
   display: block;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: 50% 15%;
 }
-.emilio__bubble {
+.shout__bubble {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1887,7 +1887,7 @@ kbd {
   border-radius: 0.7rem;
   box-shadow: 0 0.2rem 0 rgb(4 17 42 / 0.6);
 }
-.emilio__bubble::before {
+.shout__bubble::before {
   content: '';
   position: absolute;
   left: -0.5rem;
@@ -1897,23 +1897,23 @@ kbd {
   border-left: 0;
   transform: translateY(-50%);
 }
-.emilio__bubble b {
+.shout__bubble b {
   font-size: 1.15rem;
   line-height: 1.15;
 }
-.emilio__bubble span {
+.shout__bubble span {
   font-size: 0.95rem;
   font-weight: 800;
   color: var(--red);
 }
-.emilio__hint {
+.shout__hint {
   font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   opacity: 0.6;
 }
-@keyframes emilio-in {
+@keyframes shout-in {
   from {
     opacity: 0;
     transform: translateX(-1.5rem) scale(0.8);
@@ -2893,7 +2893,7 @@ kbd {
   .goal-head__meta,
   .goal-head__score,
   .goal-head__new,
-  .emilio {
+  .shout {
     animation: none;
   }
   .goal-head {
@@ -3531,7 +3531,7 @@ kbd {
     transform: scale(1.4);
   }
 }
-/* Emilio's tip after an attempt that does not count yet. */
+/* The coach's tip after an attempt that does not count yet. */
 .coach-hint {
   position: absolute;
   top: calc(8rem + var(--safe-t));

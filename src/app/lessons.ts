@@ -74,7 +74,7 @@ export interface StepDef {
   count?(fact: Fact): number | 'reset';
   /** Ways that count once each (one shot to each post): the key of this fact, or null. */
   distinct?(fact: Fact): string | null;
-  /** A word from Emilio when an attempt does not count yet. */
+  /** A word from the coach when an attempt does not count yet. */
   hint?(fact: Fact): string | null;
 }
 
@@ -85,7 +85,7 @@ export interface LessonDef {
   title: string;
   /** For the lesson card. */
   short: string;
-  /** Emilio, before the lesson starts. */
+  /** The coach, before the lesson starts. */
   intro: DeviceText;
   controls: Control[];
   sim: LessonSim;
@@ -589,7 +589,7 @@ export const PAD_WORDS: Record<InputDevice, string> = {
   gamepad: 'el stick',
 };
 
-/** Emilio, when a challenge is done. */
+/** The coach, when a challenge is done. */
 export const PRAISE = ['¡Eso es!', '¡Muy bien!', '¡Así se juega!', '¡Fenómeno!', '¡De libro!', '¡Qué nivel!', '¡Toma ya!'];
 
 export interface Feedback {

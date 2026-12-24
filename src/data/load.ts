@@ -17,7 +17,7 @@ import humorJson from '../../data/textos/humor.json';
 import peopleJson from '../../data/gente.json';
 import portadaJson from '../../data/portada.json';
 import tuningJson from '../../data/tuning.json';
-import { toClub, toIntro, toPlayer, toReferee, toPresident, toRivalTeam, type Club, type IntroSettings, type PersonAppearance, type Referee, type Team } from './model';
+import { toClub, toCoach, toIntro, toPlayer, toReferee, toPresident, toRivalTeam, type Club, type Coach, type IntroSettings, type PersonAppearance, type Referee, type Team } from './model';
 import {
   ClubSchema,
   CupSchema,
@@ -98,10 +98,12 @@ export interface GameData {
   rules: RulesData;
   formations: FormationsData;
   tuning: typeof tuningJson;
-  /** Humour and Emilio's lines by type (`victoria`, `derrota`, `gol`, `emilio_previa`…). */
+  /** Humour, Emilio's lines and the coach's by type (`victoria`, `derrota`, `gol`, `emilio_previa`…). */
   phrases: Record<string, Phrase[]>;
   /** The intro of the title screen (data/portada.json). */
   intro: IntroSettings;
+  /** Our coach (data/gente.json). */
+  coach: Coach;
   /** How Emilio looks on the deck (data/gente.json). */
   president: PersonAppearance;
   status: DataStatus;
@@ -152,6 +154,7 @@ export function loadGameData(): GameData {
     tuning: tuningJson,
     phrases: phrasesOf(humorJson as RawPhrases, emilioJson as RawPhrases),
     intro: toIntro(checked('portada.json', PortadaSchema, portadaJson)),
+    coach: toCoach(checked('gente.json', PeopleSchema, peopleJson)),
     president: toPresident(checked('gente.json', PeopleSchema, peopleJson)),
     status: checked('estado.json', DataStatusSchema, statusJson),
   };

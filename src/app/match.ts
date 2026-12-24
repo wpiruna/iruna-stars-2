@@ -107,14 +107,14 @@ export class MatchSession implements Session {
   private readonly tally = new Map<Player, number>();
   private goalId = 0;
   private goalTimer = -1;
-  /** The bench menu (GDD §11.3): why it is open, and Emilio's line. */
+  /** The bench menu (GDD §11.3): why it is open, and the coach's line. */
   private benchReason: HudBench['reason'] | null = null;
   private benchTip = '';
   /** Seconds until the bench opens in the break between periods (after the horn's caption). */
   private breakTimer = -1;
-  /** Emilio's speech bubble: seconds it stays up. */
-  private emilioId = 0;
-  private emilioTimer = -1;
+  /** The coach's speech bubble: seconds it stays up. */
+  private shoutId = 0;
+  private shoutTimer = -1;
   /** Changes made this step (ours and theirs), for a single board; and how long it stays up. */
   private readonly changeRows: [HudChanges['groups'][number]['rows'], HudChanges['groups'][number]['rows']] = [[], []];
   private changesId = 0;
@@ -208,7 +208,7 @@ export class MatchSession implements Session {
         capColors: this.caps,
         crowd: !lab,
         club: data.club.name,
-        deck: matchDeck(this.match, { referee: referee?.id ?? 'neutral', president: data.president, rival: rival.id, capColors: this.caps }),
+        deck: matchDeck(this.match, { referee: referee?.id ?? 'neutral', coach: data.coach.looks, president: data.president, rival: rival.id, capColors: this.caps }),
       },
     );
     this.match.setup.lens = this.playView.camera;
@@ -376,17 +376,17 @@ export class MatchSession implements Session {
     this.refreshBench();
   }
 
-  /** Our time-out (only with the ball): the bench opens with Emilio's advice; it is called when it closes. */
+  /** Our time-out (only with the ball): the bench opens with the coach's advice; it is called when it closes. */
   callTimeout(): void {
     if (!this.match.canCallTimeout(0)) return;
     const { data } = this.deps;
     this.showBench('timeout', pickPhrase(data, 'emilio_tiempo_muerto', () => this.rng.next(), this.rival.id, this.rival.name));
   }
 
-  /** Emilio shouts from the bench, with his photo. */
-  private emilio(text: string, whoText?: string, hint?: string): void {
-    hud.set({ emilio: { id: ++this.emilioId, text, ...(whoText ? { who: whoText } : {}), ...(hint ? { hint } : {}) } });
-    this.emilioTimer = 4.5;
+  /** Miriam shouts from the edge, with her portrait. */
+  private coach(text: string, whoText?: string, hint?: string): void {
+    hud.set({ shout: { id: ++this.shoutId, text, ...(whoText ? { who: whoText } : {}), ...(hint ? { hint } : {}) } });
+    this.shoutTimer = 4.5;
     this.playView.deck?.mind.shout();
   }
 
@@ -450,13 +450,13 @@ export class MatchSession implements Session {
     for (const event of events) this.handle(event);
     this.flushChanges();
     this.stepChanges();
-    if (this.emilioTimer >= 0) {
-      this.emilioTimer -= 1 / 60;
-      if (this.emilioTimer < 0) hud.set({ emilio: null });
+    if (this.shoutTimer >= 0) {
+      this.shoutTimer -= 1 / 60;
+      if (this.shoutTimer < 0) hud.set({ shout: null });
     }
     if (this.breakTimer >= 0) {
       this.breakTimer -= 1 / 60;
-      // The break between periods: the bench and a word from Emilio (GDD §4).
+      // The break between periods: the bench and a word from the coach (GDD §4).
       if (this.breakTimer < 0) this.showBench('break', pickPhrase(this.deps.data, 'emilio_tiempo_muerto', () => this.rng.next(), this.rival.id, this.rival.name));
     }
     const due = this.replayDue;
@@ -594,7 +594,7 @@ export class MatchSession implements Session {
   debugCall(kind: DebugCall): void {
     const m = this.match;
     if (kind === 'tireOurs' || kind === 'tireRival') {
-      // Energy: everybody in the water down to a fifth (Emilio shouts, the AI changes at the next dead ball).
+      // Energy: everybody in the water down to a fifth (the coach shouts, the AI changes at the next dead ball).
       for (const s of m.inPlay(kind === 'tireOurs' ? 0 : 1)) s.energy = Math.min(s.energy, 0.2);
       return;
     }
@@ -667,6 +667,7 @@ export class MatchSession implements Session {
         goals: m.score[them ? 1 : 0],
         shots: m.stats[them ? 1 : 0].shots,
         turnovers: m.stats[them ? 1 : 0].turnovers,
+        padMode: m.padMode,
       };
       if (JSON.stringify(next) !== JSON.stringify(lab)) hud.set({ attack: next });
       return;
@@ -776,8 +777,8 @@ export class MatchSession implements Session {
         break;
       }
       case 'tired':
-        // Emilio wants him out (GDD §11.3).
-        this.emilio(pickPhrase(this.deps.data, 'emilio_cambio', () => this.rng.next(), this.rival.id, this.rival.name) || '¡CAMBIO!', who(event.who), 'Pausa › Banquillo');
+        // The coach wants him out (GDD §11.3).
+        this.coach(pickPhrase(this.deps.data, 'emilio_cambio', () => this.rng.next(), this.rival.id, this.rival.name) || '¡CAMBIO!', who(event.who), 'Pausa › Banquillo');
         break;
       case 'timeout':
         this.banner('TIEMPO MUERTO', 'neutral', event.side === 0 ? `${m.setup.sides[0].team.code} · quedan ${m.timeouts[0]}` : `${this.rival.code} · se reanuda desde el medio campo`);
@@ -860,6 +861,16 @@ export class MatchSession implements Session {
       case 'driveFree':
         sfx.play('charge', 1);
         break;
+      case 'fake':
+        sfx.play('splash', event.bitten || event.keeper ? 0.6 : 0.3);
+        if (event.who.team === 0 && save.settings.vibration) vibrate(event.bitten || event.keeper ? [14, 30, 14] : 12);
+        break;
+      case 'pushChoice':
+        sfx.play('click');
+        break;
+      case 'postFight':
+        sfx.play('splash', event.won ? 0.6 : 0.3);
+        break;
       default:
         break;
     }
@@ -893,9 +904,9 @@ export class MatchSession implements Session {
       this.banner('FALTA EN ATAQUE', tone, `${who(event.by)} · ${event.motive} · ${ours ? 'balón para ellos' : 'balón nuestro'}`);
     }
     if (event.teamWarning) this.banner('AMARILLA AL EQUIPO', tone, 'Demasiadas faltas: la próxima fuerte será roja');
-    // Two personal fouls: one more and he is out for the match. Emilio says so (a change to think about).
+    // Two personal fouls: one more and he is out for the match. The coach says so (a change to think about).
     if (ours && !event.out && event.personal === this.match.setup.rules.exclusion.faltasPersonalesMax - 1 && !this.counter && !this.manUp) {
-      this.emilio('¡Cuidado, que lleva dos! Una más y a la calle.', who(event.by), 'Pausa › Banquillo');
+      this.coach('¡Cuidado, que lleva dos! Una más y a la calle.', who(event.by), 'Pausa › Banquillo');
     }
     // The crowd boos the referee when he sends one of ours off, and cheers the other way round.
     if (event.sanction === 'ordinary') sfx.play('click', 0.4);

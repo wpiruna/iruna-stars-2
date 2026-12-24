@@ -4,7 +4,9 @@
  *   release. On touch, sliding back to the centre without lifting cancels it.
  * - HABILIDAD held + pad: choose a team-mate to drive (never passes). A short HABILIDAD tap with
  *   the pad at rest is the holder's own move (escape, or the centre's turn).
- * - TIRO: press and release (the simulation decides between quick and charged shot).
+ *   Held with the pad at rest, he holds on to the ball (the centre).
+ * - TIRO: press and release (the simulation decides between quick and charged shot). While it is
+ *   held, a press of HABILIDAD is a fake; letting go of TIRO with HABILIDAD down keeps the ball.
  * A gesture belongs to the moment it started: after any reset the pad must return to rest.
  */
 import type { AttackTuning } from './types';
@@ -17,6 +19,10 @@ export type AttackIntent =
   | { type: 'selectClear' }
   | { type: 'order'; x: number; y: number }
   | { type: 'skill' }
+  | { type: 'skillHold' }
+  | { type: 'skillHoldEnd' }
+  | { type: 'fake' }
+  | { type: 'shotCancel' }
   | { type: 'shotStart' }
   | { type: 'shotRelease' };
 
@@ -36,6 +42,7 @@ export class AttackInput {
   private skillPrev = false;
   private skillDownAt = 0;
   private skillMoved = false;
+  private holding = false;
   private selecting = false;
   private selectDir = { x: 0, y: 0 };
   private aiming = false;
@@ -56,6 +63,7 @@ export class AttackInput {
   reset(shot?: boolean, skill?: boolean): void {
     this.aiming = false;
     this.selecting = false;
+    this.holding = false;
     this.deadSince = -1;
     this.latched = true;
     if (shot !== undefined) this.shotPrev = shot;
@@ -86,10 +94,14 @@ export class AttackInput {
     if (shotDown) {
       this.clearAim(out);
       this.clearSelect(out);
+      this.endHold(out);
       out.push({ type: 'shotStart' });
     }
-    if (shotUp) out.push({ type: 'shotRelease' });
+    if (shotUp) out.push({ type: input.skill || skillUp ? 'shotCancel' : 'shotRelease' });
     if (input.shot || shotUp) {
+      if (input.shot && skillDown && !shotDown) out.push({ type: 'fake' });
+      // HABILIDAD held through the shot does not order anything afterwards.
+      this.skillMoved = true;
       if (active) this.latched = true;
       return out;
     }
@@ -104,6 +116,7 @@ export class AttackInput {
     }
     if (input.skill) {
       if (active && !this.latched) {
+        this.endHold(out);
         this.skillMoved = true;
         this.selecting = true;
         this.selectDir = { x: input.x / magnitude, y: input.y / magnitude };
@@ -113,11 +126,15 @@ export class AttackInput {
         if (this.selecting) {
           this.selecting = false;
           out.push({ type: 'selectClear' }, { type: 'order', ...this.selectDir });
+        } else if (!this.skillMoved && !this.holding && now - this.skillDownAt > this.t.toqueHabilidadMs) {
+          this.holding = true;
+          out.push({ type: 'skillHold' });
         }
       }
       return out;
     }
     if (skillUp) {
+      this.endHold(out);
       if (this.selecting) {
         this.selecting = false;
         out.push({ type: 'selectClear' }, { type: 'order', ...this.selectDir });
@@ -180,6 +197,12 @@ export class AttackInput {
     this.aiming = false;
     this.deadSince = -1;
     out.push({ type: 'aimClear' });
+  }
+
+  private endHold(out: AttackIntent[]): void {
+    if (!this.holding) return;
+    this.holding = false;
+    out.push({ type: 'skillHoldEnd' });
   }
 
   private clearSelect(out: AttackIntent[]): void {

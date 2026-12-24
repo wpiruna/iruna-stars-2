@@ -1,7 +1,7 @@
 /**
  * «Aprende a jugar» on screen: the controls drawn for the device in use (pad, arrow keys or stick;
  * TIRO and HABILIDAD, K and J, A/✕ and X/□), each one moving the way the challenge asks (a tap or
- * held, and where); the coach card at the top with Emilio; and the cards before and after a lesson.
+ * held, and where); the coach card at the top with Miriam; and the cards before and after a lesson.
  */
 import { useEffect, useRef } from 'preact/hooks';
 import type { InputDevice } from '../../app/platform';
@@ -10,7 +10,7 @@ import { useApp } from '../context';
 import { hud } from '../hud';
 import { go } from '../state';
 import { useStore } from '../store';
-import { EmilioFace } from './Bench';
+import { CoachFace } from './Bench';
 
 const BUTTON_NAME: Record<'shot' | 'skill', Record<InputDevice, string>> = {
   shot: { touch: 'TIRO', keyboard: 'K', gamepad: 'A / ✕' },
@@ -120,7 +120,7 @@ export function CoachCard() {
   return (
     <>
       <div class={`coach${t.cheer ? ' coach--cheer' : ''}`}>
-        <EmilioFace size={3.6} />
+        <CoachFace size={3.6} />
         <div class="coach__body">
           <div class="coach__top">
             <span>
@@ -198,7 +198,7 @@ export function LessonOverlay() {
           </span>
           <h2 class="lesson-card__title">{t.title}</h2>
           <div class="lesson-card__coach">
-            <EmilioFace size={4.4} />
+            <CoachFace size={4.4} />
             <p>
               «<RichText text={t.intro} device={device} />»
             </p>
@@ -249,7 +249,7 @@ export function LessonOverlay() {
           ))}
         </ul>
         <div class="lesson-card__coach">
-          <EmilioFace size={4.4} />
+          <CoachFace size={4.4} />
           <p>
             «
             {!passed

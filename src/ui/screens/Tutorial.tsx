@@ -1,6 +1,6 @@
 /** «Aprende a jugar»: the lessons, which ones are passed and where to start. */
 import { lessonsFor } from '../../app/lessons';
-import { EmilioFace } from '../components/Bench';
+import { CoachFace } from '../components/Bench';
 import { ControlChip } from '../components/Coach';
 import { useApp } from '../context';
 import { go, ui } from '../state';
@@ -36,9 +36,9 @@ export function Tutorial() {
         </div>
       </header>
       <div class="tutorial__coach">
-        <EmilioFace size={3.4} />
+        <CoachFace size={3.4} />
         <p>
-          <b>{data.club.president}:</b> «{line}»
+          <b>{data.coach.name}:</b> «{line}»
         </p>
       </div>
       <div class="panel-screen__body">

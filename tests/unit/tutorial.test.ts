@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import tuning from '../../data/tuning.json';
 import { buildLessons, LessonTracker, textFor, type Fact, type LessonDef, type LessonId } from '../../src/app/lessons';
-import type { AttackEvent } from '../../src/sim/attack/types';
+import type { MatchEvent } from '../../src/sim/match/types';
 import { makeDrill, NEUTRAL, untilLive } from './escena';
 
 const lessons = buildLessons(tuning.tutorial);
@@ -124,13 +124,13 @@ describe('aprende a jugar: las lecciones', () => {
 
 describe('aprende a jugar: lo que se enseña es lo que hace el juego', () => {
   /** Holds TIRO with the pad in a screen direction for a second, then lets go; returns the shot. */
-  function shoot(x: number, y: number, seed: string): Extract<AttackEvent, { type: 'release' }> | undefined {
+  function shoot(x: number, y: number, seed: string): Extract<MatchEvent, { type: 'release' }> | undefined {
     const drill = makeDrill({ seed });
     untilLive(drill);
-    const events: AttackEvent[] = [];
+    const events: MatchEvent[] = [];
     for (let i = 0; i < 40; i++) events.push(...drill.step({ ...NEUTRAL, shot: true, x, y }));
     events.push(...drill.step({ ...NEUTRAL, x, y }));
-    return events.find((e): e is Extract<AttackEvent, { type: 'release' }> => e.type === 'release');
+    return events.find((e): e is Extract<MatchEvent, { type: 'release' }> => e.type === 'release');
   }
 
   it('TIRO + pad hacia la portería (→) bota; hacia atrás (←) es vaselina; ↑ y ↓ eligen palo', () => {
@@ -148,7 +148,7 @@ describe('aprende a jugar: lo que se enseña es lo que hace el juego', () => {
     const drill = makeDrill({ seed: 'rapido' });
     untilLive(drill);
     const events = [...drill.step({ ...NEUTRAL, shot: true }), ...drill.step({ ...NEUTRAL, shot: true }), ...drill.step(NEUTRAL)];
-    const release = events.find((e): e is Extract<AttackEvent, { type: 'release' }> => e.type === 'release');
+    const release = events.find((e): e is Extract<MatchEvent, { type: 'release' }> => e.type === 'release');
     expect(release?.plan.quality).toBe('quick');
   });
 });

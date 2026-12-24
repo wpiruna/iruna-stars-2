@@ -117,6 +117,7 @@ export type LooksData = z.infer<typeof LooksSchema>;
 
 /** data/gente.json: the people on the deck that are somebody in particular. */
 export const PeopleSchema = z.object({
+  entrenadora: LooksSchema.omit({ barba: true, colorBarba: true }).extend({ nombre: z.string().min(1), colorPelo: z.enum(HAIR_COLORS).optional() }),
   emilio: LooksSchema.extend({ pelo: z.enum(HAIRCUTS).optional(), colorPelo: z.enum(HAIR_COLORS).optional() }),
 });
 export type PeopleData = z.infer<typeof PeopleSchema>;
@@ -208,6 +209,7 @@ export const ClubSchema = z.object({
   siglas: z.string().min(1).max(4),
   presidente: z.string().min(1),
   fotoPresidente: z.string().optional(),
+  fotoEntrenadora: z.string().optional(),
   competicion: z.string().min(1),
   logo: z.string().optional(),
 });

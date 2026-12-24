@@ -1,9 +1,9 @@
 /**
  * The bench (GDD §11.3): who is in the water and who is waiting, with their energy; tap the one
- * going off and then the one coming in. Also Emilio's speech bubble in the match.
+ * going off and then the one coming in. Also Miriam's (our coach) speech bubble in the match.
  */
 import { useState } from 'preact/hooks';
-import { imageUrl, personPlaceholder, playerPlaceholder } from '../../data/images';
+import { coachPortrait, imageUrl, playerPlaceholder } from '../../data/images';
 import { POSITION_LABEL } from '../../data/model';
 import { useApp } from '../context';
 import { hud, type HudBenchPlayer } from '../hud';
@@ -50,12 +50,12 @@ function BenchCard(props: { player: HudBenchPlayer; tag?: string; tone?: 'out' |
   );
 }
 
-export function EmilioFace({ size = 4 }: { size?: number }) {
+export function CoachFace({ size = 4 }: { size?: number }) {
   const { data } = useApp();
-  const photo = imageUrl(data.club.presidentPhoto) ?? personPlaceholder('president');
+  const photo = imageUrl(data.club.coachPhoto) ?? coachPortrait;
   return (
-    <span class="emilio__face" style={{ width: `${size}rem`, height: `${size}rem` }}>
-      <img src={photo} alt={data.club.president} draggable={false} />
+    <span class="shout__face" style={{ width: `${size}rem`, height: `${size}rem` }}>
+      <img src={photo} alt={data.coach.name} draggable={false} />
     </span>
   );
 }
@@ -102,9 +102,9 @@ export function BenchPanel() {
         </header>
         {bench.tip !== '' && (
           <div class="bench__tip">
-            <EmilioFace size={3.4} />
+            <CoachFace size={3.4} />
             <p>
-              <b>{data.club.president}:</b> «{bench.tip}»
+              <b>{data.coach.name}:</b> «{bench.tip}»
             </p>
           </div>
         )}
@@ -153,17 +153,17 @@ export function BenchPanel() {
   );
 }
 
-/** Emilio shouting from the bench in the match (a player is exhausted). */
-export function EmilioBubble() {
-  const { emilio, bench, paused } = useStore(hud);
-  if (!emilio || bench || paused) return null;
+/** Miriam shouting from the edge in the match (a player is exhausted). */
+export function CoachBubble() {
+  const { shout, bench, paused } = useStore(hud);
+  if (!shout || bench || paused) return null;
   return (
-    <div class="emilio" key={emilio.id}>
-      <EmilioFace />
-      <p class="emilio__bubble">
-        <b>{emilio.text}</b>
-        {emilio.who && <span>{emilio.who}</span>}
-        {emilio.hint && <small class="emilio__hint">{emilio.hint}</small>}
+    <div class="shout" key={shout.id}>
+      <CoachFace />
+      <p class="shout__bubble">
+        <b>{shout.text}</b>
+        {shout.who && <span>{shout.who}</span>}
+        {shout.hint && <small class="shout__hint">{shout.hint}</small>}
       </p>
     </div>
   );

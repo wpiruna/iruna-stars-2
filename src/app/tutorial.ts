@@ -2,7 +2,7 @@
  * «Aprende a jugar»: one lesson in the water. It plays the attack training or a lab of the match
  * (the same simulation as the real game), watches what the player does through their events and
  * moves the coach card on: each challenge counts what really happened (a pass that arrived, a shot
- * that bounced, a defender changed with the pad…). Between challenges, Emilio's "¡Bien hecho!";
+ * that bounced, a defender changed with the pad…). Between challenges, the coach's "¡Bien hecho!";
  * at the end, the lesson passed (saved) and the next one.
  */
 import type { Container } from 'pixi.js';
@@ -23,7 +23,7 @@ import { MatchSession } from './match';
 import type { Session } from './session';
 
 const DT = STEP_MS / 1000;
-/** Seconds Emilio's tip stays up. */
+/** Seconds the coach's tip stays up. */
 const HINT_SECONDS = 3.5;
 
 type Phase = 'intro' | 'play' | 'cheer' | 'ending' | 'done';

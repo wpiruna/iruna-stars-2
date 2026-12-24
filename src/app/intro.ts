@@ -40,6 +40,7 @@ export function createIntro(renderer: Renderer, data: GameData, save: SaveStore)
     ours: data.ourTeam,
     rival: data.rivals[Math.floor(rng.next() * data.rivals.length)] as Team,
     ourCap: save.settings.cap,
+    coach: data.coach.looks,
     president: data.president,
     club: data.club.name,
     shot: data.tuning.tiro,

@@ -8,12 +8,12 @@
 import { Container, Graphics, Sprite, Text, type Renderer } from 'pixi.js';
 import { clamp, lerp } from '../core/math';
 import type { Rng } from '../core/rng';
-import type { Charging, Selection } from '../sim/attack/drill';
 import type { Drive } from '../sim/attack/drive';
 import type { KeeperBody } from '../sim/attack/keeper';
 import { riskColor, type PassChoice } from '../sim/attack/passing';
-import type { AttackEvent, AttackTuning, BallState, Swimmer, TeamSide } from '../sim/attack/types';
+import type { AttackEvent, AttackTuning, BallState, Charging, Selection, Swimmer, TeamSide } from '../sim/attack/types';
 import type { Field, Goal } from '../sim/field';
+import type { DuelView } from '../sim/match/centre';
 import { optimalZone, type ShotTuning } from '../sim/shooting/model';
 import { Animator, REACH_TIME, type AnimInput } from './anim';
 import { ArenaView } from './arena';
@@ -29,6 +29,10 @@ const SELECT_COLOR = 0x9ae2ff;
 /** The aura of the player you control (Julián: green, so it stands out against the water). */
 const AURA_COLOR = 0x5cff4a;
 const INK = 0x04112a;
+/** Names of the shots that come out by themselves, by who shoots and from where. */
+const SHOT_NAME = { sweep: '¡ROSCA!', backhand: '¡REVÉS!', wrist: '¡MUÑECA!', cannon: '¡CAÑONAZO!' } as const;
+/** Who has the inside water: the centre, nobody, his defender. */
+const INSIDE = { won: 0x62e08f, even: 0xffd23f, lost: 0xe23b46 } as const;
 /** Seconds the ball takes to leave the drawn hand for its real path. */
 const HAND_EASE = 0.09;
 
@@ -80,6 +84,8 @@ export interface ViewSource {
   readonly showsEnergy?: boolean;
   /** Penalty: how much the shooter's body gives away (−1 the far post … +1 the near one). Null in open play. */
   readonly tell?: number | null;
+  /** The duel of the centre and whoever marks him, in a set attack. */
+  readonly centreDuel?: DuelView | null;
   /** The goal a team attacks. */
   goalOf(team: TeamSide): Goal;
 }
@@ -116,6 +122,8 @@ export class PlayView {
   private readonly aura: Sprite;
   private readonly selectRing: Sprite;
   private readonly lines = new Graphics();
+  /** Round the centre: whose the inside water is, where his man leans and the two ways to push. */
+  private readonly ground = new Graphics();
   private readonly bar = new Graphics();
   private readonly energy = new Graphics();
   private readonly aim: Sprite;
@@ -199,7 +207,7 @@ export class PlayView {
       this.actorLayer.addChild(actor.view.view);
     }
     this.actorLayer.addChild(...this.ball.trail, this.ball.ball);
-    this.marks.addChild(this.aura, this.selectRing);
+    this.marks.addChild(this.aura, this.selectRing, this.ground);
     this.overlay.addChild(this.lines, this.bounceMark, this.aim, this.badge, this.bar, this.tag, this.energy);
     this.view.addChild(
       this.arena.view,
@@ -345,12 +353,34 @@ export class PlayView {
         this.dropLabel(event.driver);
         break;
       case 'postFight':
-        this.label(event.won ? '¡POSICIÓN!' : 'PIERDE LA POSICIÓN', event.won ? 0xffd23f : 0xff8b8b, null, event.boya.pos, 1);
+        this.label(event.won ? '¡GANA EL SITIO!' : event.read < 0 ? '¡LE ESPERABA!' : 'NO LE MUEVE', event.won ? 0xffd23f : 0xff8b8b, null, event.boya.pos, 1);
+        this.water.splash(event.boya.pos.x, event.boya.pos.y, event.won ? 0.55 : 0.3);
         break;
+      case 'shield':
+        this.label('AGUANTA', 0x7fd3ff, null, event.who.pos, 0.9);
+        break;
+      case 'fake': {
+        this.actors.get(event.who)?.anim.fake();
+        this.water.splash(event.who.pos.x, event.who.pos.y, 0.25);
+        this.label('¡AMAGO!', 0x7fd3ff, null, event.who.pos, 0.7);
+        const { bitten } = event;
+        if (bitten) {
+          this.label('¡PICA!', 0xffd23f, null, { x: bitten.pos.x, y: bitten.pos.y - 0.4 }, 1);
+          this.water.splash(bitten.pos.x, bitten.pos.y, 0.6);
+        }
+        if (event.keeper) {
+          const keeper = this.drill.keepers.find((k) => k.swimmer.team !== event.who.team);
+          if (keeper) {
+            this.water.splash(keeper.position.x, keeper.position.y, 0.6);
+            this.label('¡PICA!', 0xffd23f, null, keeper.position, 1);
+          }
+        }
+        break;
+      }
       case 'turn':
         this.label(event.won ? '¡GIRO!' : 'NO SE GIRA', event.won ? 0xffd23f : 0xff8b8b, null, event.boya.pos, 0.9);
         this.water.splash(event.boya.pos.x, event.boya.pos.y, 0.5);
-        if (event.won) this.actors.get(event.boya)?.anim.spin(event.boya.pos.y > this.field.width / 2 ? 1 : -1);
+        if (event.won) this.actors.get(event.boya)?.anim.spin((event.side || (event.boya.pos.y > this.field.width / 2 ? 1 : -1)) * -this.drill.goalOf(event.boya.team).facing > 0 ? 1 : -1);
         break;
       case 'escape':
         this.label('¡ESCAPADA!', 0x7fd3ff, null, event.who.pos, 0.7);
@@ -370,8 +400,11 @@ export class PlayView {
         break;
       case 'release': {
         const { who, plan } = event;
-        this.actors.get(who)?.anim.release('shoot');
+        const style = plan.style ?? 'plain';
+        this.actors.get(who)?.anim.release(style === 'sweep' || style === 'backhand' ? style : style === 'wrist' ? 'pass' : 'shoot');
         this.shooting = who.team;
+        const name = plan.first ? '¡DE PRIMERAS!' : style === 'plain' ? null : SHOT_NAME[style];
+        if (name) this.label(name, 0xffd23f, null, { x: who.pos.x, y: who.pos.y - 0.3 }, 1);
         if (plan.speed > 18) {
           this.effects.hitStop(plan.speed > 22 ? 5 : 3);
           this.camera.zoomPunch(0.03);
@@ -493,6 +526,7 @@ export class PlayView {
     // --- In-water HUD ------------------------------------------------------------------------
     const scale = camera.actorScale;
     this.drawRings(alpha, scale);
+    this.drawDuel(alpha, scale);
     this.drawLines(alpha, scale);
     this.drawCharge(alpha, scale);
     this.drawLabels(alpha);
@@ -531,6 +565,9 @@ export class PlayView {
     input.rise = s.rise;
     input.armUp = s.armUp;
     input.struggle = s.struggle;
+    const duel = drill.centreDuel ?? null;
+    input.shielding = duel !== null && duel.boya === s && duel.shielding;
+    input.pushing = duel !== null && duel.boya === s ? duel.pushing : 0;
     input.leftHanded = s.player.hand === 'left';
     input.holding = holding;
     input.incoming = this.arrival(s, bx, by);
@@ -628,6 +665,57 @@ export class PlayView {
     if (selection) {
       const o = selection.swimmer;
       layFlat(this.selectRing, camera, lerp(o.prev.x, o.pos.x, alpha), lerp(o.prev.y, o.pos.y, alpha) + 0.04, 0.95 + 0.07 * Math.sin(this.time * 10));
+    }
+  }
+
+  /** An arc on the water round a point of the pool (angles as in the pool, radians). */
+  private arc(g: Graphics, x: number, y: number, radius: number, from: number, to: number, width: number, color: number, alpha: number): void {
+    const { camera } = this;
+    const steps = 14;
+    for (const [w, c, a] of [[width * 1.7, INK, alpha * 0.7], [width, color, alpha]] as const) {
+      for (let i = 0; i <= steps; i++) {
+        const angle = from + ((to - from) * i) / steps;
+        const p = camera.project(x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, 0, this.spot);
+        if (i === 0) g.moveTo(p.x, p.y);
+        else g.lineTo(p.x, p.y);
+      }
+      g.stroke({ color: c, width: w, alpha: a, cap: 'round', join: 'round' });
+    }
+  }
+
+  /**
+   * The centre's duel, when it matters to the player: he is choosing the side, pointing at the
+   * centre, or the centre has the ball.
+   */
+  private drawDuel(alpha: number, scale: number): void {
+    const { camera, drill } = this;
+    const g = this.ground.clear();
+    const duel = drill.centreDuel ?? null;
+    if (!duel || duel.boya.team !== 0) return;
+    const { boya } = duel;
+    const relevant = duel.choosing || duel.pushing !== 0 || drill.ball.holder === boya || drill.selection?.swimmer === boya || drill.preview?.best?.receiver === boya;
+    if (!relevant) return;
+    const x = lerp(boya.prev.x, boya.pos.x, alpha);
+    const y = lerp(boya.prev.y, boya.pos.y, alpha);
+    const goal = drill.goalOf(boya.team);
+    const inwards = goal.facing === 1 ? 0 : Math.PI;
+    const color = duel.post > 0.3 ? INSIDE.won : duel.post < -0.3 ? INSIDE.lost : INSIDE.even;
+    // The water between him and the goal, in the colour of whose it is.
+    this.arc(g, x, y, 1.05, inwards - 0.62, inwards + 0.62, 7 * scale, color, 0.95);
+    // Where his man leans: a wall on that side.
+    if (duel.lean !== 0) {
+      const side = (duel.lean * Math.PI) / 2;
+      this.arc(g, x, y, 1.05, side - 0.4, side + 0.4, 9 * scale, INSIDE.lost, duel.choosing ? 1 : 0.6);
+    }
+    if (!duel.choosing) return;
+    const beat = 0.12 * Math.sin(this.time * 9);
+    for (const way of [-1, 1] as const) {
+      const from = { x: camera.projectX(x, y + way * 1.25), y: camera.projectY(x, y + way * 1.25) };
+      const to = { x: camera.projectX(x, y + way * (2.25 + beat)), y: camera.projectY(x, y + way * (2.25 + beat)) };
+      g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ color: INK, width: 15 * scale, cap: 'round' });
+      g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ color: 0xffd23f, width: 9 * scale, cap: 'round' });
+      const size = 26 * scale;
+      this.arrowHead(g, to.x + (to.x - from.x) * 0.25, to.y + Math.sign(to.y - from.y) * size * 0.7, from.x, from.y, size, 0xffd23f);
     }
   }
 
@@ -787,7 +875,7 @@ export class PlayView {
 const ATTACK_EVENTS = new Set<string>([
   'attackStart', 'whistle', 'pass', 'noReceiver', 'catch', 'intercept', 'driveStart', 'driveFree', 'driveEnd', 'noDrive',
   'postFight', 'turn', 'escape', 'steal', 'chargeStart', 'release', 'block', 'bounce', 'dive', 'outcome', 'net', 'frame',
-  'splash', 'looseWon', 'attackEnd',
+  'splash', 'looseWon', 'attackEnd', 'pushChoice', 'shield', 'fake', 'armDown',
 ]);
 function isFoul(event: { type: string }): event is { type: 'foul'; by: Swimmer } {
   return event.type === 'foul';
