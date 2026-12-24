@@ -1,6 +1,6 @@
 /**
  * «Aprende a jugar» (pedido por Julián: a los compañeros les costaba saber cómo se pasa, se nada o se
- * tira a bote): seven short lessons in the water, each one a few challenges that check what the
+ * tira a bote): eight short lessons in the water, each one a few challenges that check what the
  * player really does with the pad and the two buttons (GDD §5.2–5.3). Pure: what counts is decided
  * from "facts" the tutorial session reads off the simulation's events, so it can be tested in Node.
  */
@@ -11,7 +11,7 @@ import type { InputDevice } from './platform';
 
 export type TutorialTuning = (typeof import('../../data/tuning.json'))['tutorial'];
 
-export type LessonId = 'pase' | 'nado' | 'tiro' | 'bote' | 'entradas' | 'boya' | 'defensa';
+export type LessonId = 'pase' | 'nado' | 'tiro' | 'bote' | 'entradas' | 'boya' | 'amago' | 'defensa';
 
 /** One of the three controls, as a demo shows it: a tap, or held, and where the pad points. */
 export type Control = 'pad' | 'shot' | 'skill';
@@ -50,13 +50,21 @@ export type Fact =
       mode: ShotMode;
       boya: boolean;
       free: boolean;
+      /** After a fake, without letting go of TIRO. */
+      faked: boolean;
+      /** Taken just as the pass arrived. */
+      first: boolean;
     }
   | { kind: 'goal'; mode: ShotMode; free: boolean }
   /** The pad pointed where there was nobody (the ✖ in the water). */
   | { kind: 'noOne' }
   | { kind: 'escape' }
   | { kind: 'drive' }
-  | { kind: 'postFight' }
+  /** Our centre has pushed; `read`: 1 = to the side his man had left, −1 = straight into him. */
+  | { kind: 'postFight'; read: number }
+  | { kind: 'shield' }
+  /** A fake of ours, and whether anybody went for it. */
+  | { kind: 'fake'; bitten: boolean }
   | { kind: 'swim'; meters: number }
   | { kind: 'switch' }
   | { kind: 'defend' }
@@ -442,7 +450,7 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
     {
       id: 'boya',
       title: 'El boya',
-      short: 'El boya, de espaldas a la portería: lucha, pase dentro, rosca y giro.',
+      short: 'De espaldas a la portería: empujar por el lado libre, rosca, giro y aguantar.',
       intro: 'El boya es el que pelea delante de la portería, de espaldas. Hay que ganarle la posición a su defensor y darle balón.',
       controls: ['skill', 'pad', 'shot'],
       sim: {
@@ -453,19 +461,16 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
       steps: [
         {
           title: 'Gánale la posición',
-          text: 'Mantén {HAB} y lleva {pad} hacia el boya (el del centro, delante de la portería): pelea con su defensor por el sitio.',
+          text: 'Mantén {HAB}, lleva {pad} hacia el boya y suelta. Salen dos flechas: el defensor se vence a un lado (la marca roja). Empuja hacia el otro: ↑ o ↓.',
           demo: [
             { control: 'skill', gesture: 'hold', label: 'mantén' },
-            {
-              control: 'pad',
-              gesture: 'hold',
-              dir: 'right',
-              label: 'hacia el boya',
-            },
+            { control: 'pad', gesture: 'hold', dir: 'right', label: 'hacia el boya' },
+            { control: 'pad', gesture: 'tap', dir: 'up', label: '↑ o ↓', then: true },
           ],
           need: 1,
-          unit: 'lucha',
-          count: one((f) => f.kind === 'postFight'),
+          unit: 'por el lado libre',
+          count: one((f) => f.kind === 'postFight' && f.read > 0),
+          hint: (f) => (f.kind === 'postFight' ? 'Ahí estaba el defensor: empuja al lado contrario de la marca roja' : null),
         },
         {
           title: 'Balón dentro',
@@ -477,7 +482,7 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
         },
         {
           title: 'Rosca',
-          text: 'Con el balón en el boya, toca {TIRO}: tira de rosca, de espaldas, sin girarse.',
+          text: 'Con el balón en el boya, toca {TIRO}: tira de rosca, de espaldas, sin girarse. Si apuntas al otro palo, le sale de revés.',
           demo: [
             {
               control: 'pad',
@@ -494,7 +499,7 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
         },
         {
           title: 'Giro y tiro',
-          text: 'Con el boya, mantén {TIRO}: se da la vuelta y tira con todo. Si su defensor no le deja girarse, el tiro sale peor.',
+          text: 'Con el boya, mantén {TIRO}: se gira hacia el palo al que apuntes y tira con todo. Si su defensor está en ese lado, no le deja y el tiro sale peor.',
           demo: [
             {
               control: 'pad',
@@ -513,6 +518,80 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
               : f.kind === 'shot' && !f.boya
                 ? 'Que tire el boya: pásale primero'
                 : null,
+        },
+        {
+          title: 'Aguanta',
+          text: 'Con el boya, mantén {HAB} sin tocar {pad}: pone el cuerpo por medio. En un partido, con la posición ganada, su defensor acaba haciendo falta: exclusión.',
+          demo: [
+            { control: 'pad', gesture: 'tap', dir: 'right', label: 'pase al boya' },
+            { control: 'skill', gesture: 'hold', label: 'mantén', then: true },
+          ],
+          need: 1,
+          unit: 'vez',
+          count: one((f) => f.kind === 'shield'),
+          hint: (f) => (f.kind === 'catch' && !f.boya ? 'Eso es para el boya: pásale primero' : null),
+        },
+      ],
+    },
+    {
+      id: 'amago',
+      title: 'Amagar y de primeras',
+      short: 'Hacer como que tiras, que piquen, y tirar en cuanto llega el pase.',
+      intro: 'Un buen portero y un buen defensor esperan tu tiro. Pues que lo esperen: hoy, a engañarles. Ojo, que si amagas siempre dejan de picar.',
+      controls: ['shot', 'skill', 'pad'],
+      sim: { kind: 'drill', slots: SHOOTERS, defence: true },
+      steps: [
+        {
+          title: 'Amaga',
+          text: {
+            all: 'Mantén {TIRO} y, sin soltarlo, toca {HAB}: el brazo baja y vuelve a subir. Si sueltas enseguida, te quedas el balón.',
+            touch: 'Mantén TIRO y, sin levantar el pulgar, deslízalo hasta HABILIDAD: el brazo baja y vuelve a subir. Si lo levantas ahí, te quedas el balón.',
+          },
+          demo: [
+            { control: 'shot', gesture: 'hold', label: 'mantén' },
+            { control: 'skill', gesture: 'tap', label: 'toque', then: true },
+          ],
+          need: 2,
+          unit: 'amagos',
+          count: one((f) => f.kind === 'fake'),
+          hint: (f) => (f.kind === 'shot' ? 'Eso ha sido un tiro: amaga antes de soltar' : null),
+        },
+        {
+          title: '¡Que piquen!',
+          text: 'Deja el brazo arriba un momento antes de amagar: así cuela. Si pican, sale ¡PICA! y dejan de estorbar un segundo.',
+          demo: [
+            { control: 'shot', gesture: 'hold', label: 'espera…' },
+            { control: 'skill', gesture: 'tap', label: 'amago', then: true },
+          ],
+          need: 1,
+          unit: 'que pica',
+          count: one((f) => f.kind === 'fake' && f.bitten),
+          hint: (f) => (f.kind === 'fake' ? 'No ha colado: aguanta más el brazo arriba, o prueba con otro compañero' : null),
+        },
+        {
+          title: 'Amago y tiro',
+          text: 'Amaga hacia un palo (↑ o ↓) y, sin soltar {TIRO}, cambia al otro y tira: suelta con la barra en verde.',
+          demo: [
+            { control: 'shot', gesture: 'hold', label: 'mantén' },
+            { control: 'skill', gesture: 'tap', label: 'amago', then: true },
+            { control: 'pad', gesture: 'hold', dir: 'down', label: 'al otro palo', then: true },
+          ],
+          need: 1,
+          unit: 'tiro',
+          count: one((f) => f.kind === 'shot' && f.faked),
+          hint: (f) => (f.kind === 'shot' ? 'Primero el amago, y luego sigues apretando para tirar' : null),
+        },
+        {
+          title: 'De primeras',
+          text: 'Pasa y pulsa {TIRO} justo cuando le llega el balón al otro, un toque: tira sin parar, más rápido, con el portero aún moviéndose.',
+          demo: [
+            { control: 'pad', gesture: 'tap', dir: 'any', label: 'pase' },
+            { control: 'shot', gesture: 'tap', label: 'al llegar', then: true },
+          ],
+          need: 1,
+          unit: 'de primeras',
+          count: one((f) => f.kind === 'shot' && f.first),
+          hint: (f) => (f.kind === 'shot' ? 'Un poco antes o después: pulsa justo cuando el balón llega a su mano' : null),
         },
       ],
     },

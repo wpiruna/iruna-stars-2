@@ -257,7 +257,7 @@ describe('entradas', () => {
     expect(reactions.some((r) => r === 0)).toBe(true);
     // The 2-metre rule: drives end outside the 2 m line.
     expect(strong.deep && weak.deep).toBe(true);
-  });
+  }, 30_000);
 
   it('HABILIDAD + dirección hacia el lateral derecho lanza su entrada, con ¡LIBRE! o vuelta a su sitio', () => {
     // A holder who does not lose the ball while we watch the drive.

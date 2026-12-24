@@ -18,12 +18,14 @@ const shot = (patch: Partial<Extract<Fact, { kind: 'shot' }>> = {}): Fact => ({
   mode: 'direct',
   boya: false,
   free: false,
+  faked: false,
+  first: false,
   ...patch,
 });
 
 describe('aprende a jugar: las lecciones', () => {
-  it('siete lecciones, cada una con sus retos y textos para cada mando', () => {
-    expect(lessons.map((l) => l.id)).toEqual(['pase', 'nado', 'tiro', 'bote', 'entradas', 'boya', 'defensa']);
+  it('ocho lecciones, cada una con sus retos y textos para cada mando', () => {
+    expect(lessons.map((l) => l.id)).toEqual(['pase', 'nado', 'tiro', 'bote', 'entradas', 'boya', 'amago', 'defensa']);
     for (const l of lessons) {
       expect(l.steps.length).toBeGreaterThanOrEqual(3);
       for (const s of l.steps) {
@@ -79,7 +81,7 @@ describe('aprende a jugar: las lecciones', () => {
     expect(t.feed(shot({ side: 1 })).stepDone).toBe(true);
   });
 
-  it('tiro cargado: corto o pasado no vale y Emilio dice por qué', () => {
+  it('tiro cargado: corto o pasado no vale y Miriam dice por qué', () => {
     const t = new LessonTracker(lesson('tiro'));
     t.advance();
     expect(t.feed(shot({ quality: 'short' })).hint).toMatch(/pronto/);
@@ -110,6 +112,28 @@ describe('aprende a jugar: las lecciones', () => {
     for (let i = 0; i < 40 && !t.complete; i++) t.feed({ kind: 'swim', meters: 0.03 });
     expect(t.complete).toBe(true);
     expect(t.progress).toBe(tuning.tutorial.nadarMetros);
+  });
+
+  it('el boya: vale empujar por el lado libre; contra el defensor, no, y se dice por qué', () => {
+    const t = new LessonTracker(lesson('boya'));
+    expect(t.feed({ kind: 'postFight', read: -1 }).hint).toMatch(/contrario/);
+    expect(t.feed({ kind: 'postFight', read: 1 }).stepDone).toBe(true);
+  });
+
+  it('amagos: dos que valgan, uno que cuele, tirar sin soltar y uno de primeras', () => {
+    const t = new LessonTracker(lesson('amago'));
+    expect(t.feed(shot()).hint).not.toBeNull();
+    t.feed({ kind: 'fake', bitten: false });
+    expect(t.feed({ kind: 'fake', bitten: false }).stepDone).toBe(true);
+    t.advance();
+    expect(t.feed({ kind: 'fake', bitten: false }).hint).toMatch(/colado/);
+    expect(t.feed({ kind: 'fake', bitten: true }).stepDone).toBe(true);
+    t.advance();
+    expect(t.feed(shot()).counted).toBe(false);
+    expect(t.feed(shot({ faked: true })).stepDone).toBe(true);
+    t.advance();
+    expect(t.feed(shot({ quality: 'quick' })).hint).toMatch(/justo/);
+    expect(t.feed(shot({ quality: 'quick', first: true })).stepDone).toBe(true);
   });
 
   it('saltar retos lleva al final de la lección y los apunta como saltados', () => {

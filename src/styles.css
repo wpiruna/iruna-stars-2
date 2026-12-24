@@ -3810,8 +3810,8 @@ kbd {
 }
 .lessons {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.1rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.9rem;
   padding: 0.5rem 0.2rem 0.3rem;
 }
 .lesson {

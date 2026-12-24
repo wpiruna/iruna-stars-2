@@ -2269,7 +2269,7 @@ export class Match {
       if (plan.landing === 'onTarget') sum += 1 - estimateSave(plan, keeper.profile, { u: keeper.u, set: 1, rushed: this.rushOf(keeper, shooter), surprise: boost.surprise + this.lateness(keeper) }, 'open', this.setup.keeperTuning).probability;
       else if (plan.landing === 'post' || plan.landing === 'bar') sum += shotT.paloYDentro * 0.5;
     }
-    return sum / samples;
+    return (sum / samples) * (shooter === this.boya && !this.centre.turned ? 1 - this.smothered(shooter) : 1);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -2453,6 +2453,14 @@ export class Match {
     const attack = 0.8 * barFactor(this.skillOf(boya)) + 0.2;
     const defence = defender ? (barFactor(defender.player.stats.defense) + barFactor(defender.player.stats.aggression)) / 2 : 0;
     return { attack, defence };
+  }
+
+  /** Chance that the one marking the centre gets his arm when he shoots with his back to goal: the inside water decides. */
+  private smothered(boya: Swimmer): number {
+    const defender = this.defenderOf(boya);
+    if (!defender || this.time < defender.fooledUntil || dist(defender.pos, boya.pos) > this.m.defensa.contacto.distancia) return 0;
+    const s = this.t.boya.presion.sujeta;
+    return lerp(s.perdida, s.ganada, (this.post + 1) / 2);
   }
 
   /** The way across the pool that the pad points to from a player; 0 if it points along it. */
@@ -2734,7 +2742,6 @@ export class Match {
       const fooled = this.time < (this.defenderOf(shooter)?.fooledUntil ?? 0);
       pressure = quick ? lerp(b.rosca.perdida, b.rosca.ganada, (this.post + 1) / 2) : this.centre.turned || fooled ? b.ganada : b.perdida;
     }
-    this.centre.release();
     const rng = this.setup.rng;
     // What kind of shot comes out of where he is, and what taking it first time adds.
     const first = quick && c.first;
@@ -2761,8 +2768,9 @@ export class Match {
     shooter.holdTime = -1;
     this.drives.clear();
     events.push({ type: 'release', plan, who: shooter });
+    this.centre.release();
 
-    const blocker = this.rollBlock(shooter, plan);
+    const blocker = back && rng.chance(this.smothered(shooter)) ? this.defenderOf(shooter) : this.rollBlock(shooter, plan);
     if (blocker) {
       const back = dir(blocker.pos, shooter.pos);
       this.ball.pos = { x: blocker.pos.x + back.x * 0.35, y: blocker.pos.y + back.y * 0.35, z: 0.9 };

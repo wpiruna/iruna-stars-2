@@ -51,6 +51,8 @@ export class TutorialSession implements Session {
   /** Team-mates shown ¡LIBRE! in their drive, and the one who got the ball like that. */
   private readonly free = new Set<Swimmer>();
   private freeCatcher: Swimmer | null = null;
+  /** Ours who has just faked and still has his arm up. */
+  private faker: Swimmer | null = null;
   private lastShot: { mode: ShotMode; free: boolean } | null = null;
   private swimmer: Swimmer | null = null;
   private swimFrom: Vec2 = { x: 0, y: 0 };
@@ -214,7 +216,7 @@ export class TutorialSession implements Session {
     switch (event.type) {
       case 'attackStart':
         this.free.clear();
-        this.freeCatcher = null;
+        this.freeCatcher = this.faker = null;
         this.lastShot = null;
         break;
       case 'pass':
@@ -255,7 +257,18 @@ export class TutorialSession implements Session {
         if (event.who.team === 0) this.fact({ kind: 'escape' });
         break;
       case 'postFight':
-        if (event.boya.team === 0) this.fact({ kind: 'postFight' });
+        if (event.boya.team === 0) this.fact({ kind: 'postFight', read: event.read });
+        break;
+      case 'shield':
+        if (event.who.team === 0) this.fact({ kind: 'shield' });
+        break;
+      case 'fake':
+        if (event.who.team !== 0) break;
+        this.faker = event.who;
+        this.fact({ kind: 'fake', bitten: event.bitten !== null || event.keeper });
+        break;
+      case 'armDown':
+        this.faker = null;
         break;
       case 'release':
         if (event.who.team !== 0) break;
@@ -270,7 +283,10 @@ export class TutorialSession implements Session {
           mode: event.plan.mode,
           boya: event.who === this.boya,
           free: this.lastShot.free,
+          faked: this.faker === event.who,
+          first: event.plan.first === true,
         });
+        this.faker = null;
         break;
       case 'attackEnd':
         if (event.result === 'goal')

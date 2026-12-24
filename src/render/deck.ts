@@ -202,7 +202,8 @@ export class DeckMind {
     this.referee.step(dt, Math.min(field.length - 1.4, Math.max(1.4, spot)));
     // The coaches keep to their half, and go up with their team as far as the 6 m of the other goal.
     const shift = goal ? ((goal.x - field.length / 2) / (field.length / 2)) * 7 : 0;
-    this.coaches[0].step(dt, field.length / 2 - 2.1 + shift);
+    // Ours goes a little further up when we attack: clear of the scoreboard, where she can be seen.
+    this.coaches[0].step(dt, field.length / 2 - 2.1 + (shift > 0 ? shift * 1.27 : shift));
     this.coaches[1].step(dt, field.length / 2 + 3.4 + shift);
     for (const t of [0, 1] as const) {
       this.up[t] = Math.max(0, this.up[t] - dt);

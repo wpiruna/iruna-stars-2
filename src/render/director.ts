@@ -25,13 +25,14 @@ function keepBall(camera: Camera, f: Framing, ball: Point): Framing {
 }
 
 /**
- * The attacking half: the whole 3-3 in view. The top of the frame has room for the scoreboard;
+ * The attacking half: the whole 3-3 in view, and over it whoever is on the edge (the referee, the
+ * coach). The top of the frame has room for the scoreboard;
  * `headroom` metres more for something taller up there (the tutorial's coach card).
  */
 export function frameAttack(camera: Camera, field: Field, goal: Goal, ball: Point, snap: boolean, headroom = 0): void {
   const near = goal.x - goal.facing * 8.8;
   const far = goal.x + goal.facing * (BEHIND_GOAL - 0.4);
-  const f = camera.fit(Math.min(near, far), Math.max(near, far), 2.3 - headroom, 16.4, 74);
+  const f = camera.fit(Math.min(near, far), Math.max(near, far), 1 - headroom, 16.4, 74);
   // Centred on the arc, leaning a little towards the ball like a camera operator. On wide screens
   // that shows the end wall behind the goal: better than empty water behind the attack.
   f.x = goal.x - goal.facing * 4.4 + (Math.min(field.length, Math.max(0, ball.x)) - (goal.x - goal.facing * 5)) * 0.12;
@@ -90,7 +91,7 @@ export function frameReplay(camera: Camera, field: Field, goal: Goal, ball: Poin
 function frameShot(camera: Camera, field: Field, goal: Goal, from: Point): void {
   const back = goal.x - goal.facing * (Math.abs(goal.x - from.x) + 2.6);
   const far = goal.x + goal.facing * (BEHIND_GOAL - 0.4);
-  const wide = camera.fit(0, 10.7, 2.3, 16.4, 74).ppm;
+  const wide = camera.fit(0, 10.7, 1, 16.4, 74).ppm;
   const f = camera.fit(Math.min(back, far), Math.max(back, far), Math.min(from.y, goal.y) - 2.6, Math.max(from.y, goal.y) + 2.6, wide * 1.22);
   camera.frame(keepInside(camera, f, field, 2.6));
 }

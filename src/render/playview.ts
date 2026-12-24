@@ -124,6 +124,7 @@ export class PlayView {
   private readonly lines = new Graphics();
   /** Round the centre: whose the inside water is, where his man leans and the two ways to push. */
   private readonly ground = new Graphics();
+  private readonly ways = new Graphics();
   private readonly bar = new Graphics();
   private readonly energy = new Graphics();
   private readonly aim: Sprite;
@@ -208,7 +209,7 @@ export class PlayView {
     }
     this.actorLayer.addChild(...this.ball.trail, this.ball.ball);
     this.marks.addChild(this.aura, this.selectRing, this.ground);
-    this.overlay.addChild(this.lines, this.bounceMark, this.aim, this.badge, this.bar, this.tag, this.energy);
+    this.overlay.addChild(this.ways, this.lines, this.bounceMark, this.aim, this.badge, this.bar, this.tag, this.energy);
     this.view.addChild(
       this.arena.view,
       ...(this.deck ? [this.deck.view] : []),
@@ -243,7 +244,8 @@ export class PlayView {
 
   /** A short arcade caption in the water. */
   private label(text: string, color: number, swimmer: Swimmer | null, at: { x: number; y: number }, seconds: number, sticky = false): void {
-    let label = this.labels.find((l) => l.swimmer === swimmer && swimmer !== null);
+    // One word at a time over the same place: the new one takes over.
+    let label = this.labels.find((l) => (swimmer !== null ? l.swimmer === swimmer : l.swimmer === null && Math.hypot(l.x - at.x, l.y - at.y) < 0.9));
     if (!label) {
       const t = new Text({
         text,
@@ -690,6 +692,7 @@ export class PlayView {
   private drawDuel(alpha: number, scale: number): void {
     const { camera, drill } = this;
     const g = this.ground.clear();
+    const ways = this.ways.clear();
     const duel = drill.centreDuel ?? null;
     if (!duel || duel.boya.team !== 0) return;
     const { boya } = duel;
@@ -705,17 +708,19 @@ export class PlayView {
     // Where his man leans: a wall on that side.
     if (duel.lean !== 0) {
       const side = (duel.lean * Math.PI) / 2;
-      this.arc(g, x, y, 1.05, side - 0.4, side + 0.4, 9 * scale, INSIDE.lost, duel.choosing ? 1 : 0.6);
+      this.arc(duel.choosing ? ways : g, x, y, duel.choosing ? 1.25 : 1.05, side - 0.45, side + 0.45, 10 * scale, INSIDE.lost, duel.choosing ? 1 : 0.6);
     }
     if (!duel.choosing) return;
     const beat = 0.12 * Math.sin(this.time * 9);
     for (const way of [-1, 1] as const) {
-      const from = { x: camera.projectX(x, y + way * 1.25), y: camera.projectY(x, y + way * 1.25) };
-      const to = { x: camera.projectX(x, y + way * (2.25 + beat)), y: camera.projectY(x, y + way * (2.25 + beat)) };
-      g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ color: INK, width: 15 * scale, cap: 'round' });
-      g.moveTo(from.x, from.y).lineTo(to.x, to.y).stroke({ color: 0xffd23f, width: 9 * scale, cap: 'round' });
-      const size = 26 * scale;
-      this.arrowHead(g, to.x + (to.x - from.x) * 0.25, to.y + Math.sign(to.y - from.y) * size * 0.7, from.x, from.y, size, 0xffd23f);
+      const from = camera.project(x, y + way * 1.5, way < 0 ? 0.9 : 0, this.spot);
+      const fx = from.x;
+      const fy = from.y;
+      const to = camera.project(x, y + way * (2.5 + beat), way < 0 ? 0.9 : 0, this.spot);
+      const size = 40 * scale;
+      ways.moveTo(fx, fy).lineTo(to.x, to.y).stroke({ color: INK, width: 22 * scale, cap: 'round' });
+      ways.moveTo(fx, fy).lineTo(to.x, to.y).stroke({ color: 0xffd23f, width: 14 * scale, cap: 'round' });
+      this.arrowHead(ways, to.x + (to.x - fx) * 0.3, to.y + way * size * 0.8, fx, fy, size, 0xffd23f);
     }
   }
 

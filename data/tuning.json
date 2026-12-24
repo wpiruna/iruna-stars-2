@@ -410,6 +410,8 @@
         "maximo": 2.5
       },
       "presion": {
+        "_nota": "Lo que molesta su defensor al boya que tira (0–1) con la posición ganada o perdida; 'sujeta' es la probabilidad de que le agarre el brazo al tirar de espaldas (rosca, revés o un giro que no sale).",
+        "sujeta": { "ganada": 0.06, "perdida": 0.62 },
         "ganada": 0.25,
         "perdida": 0.9,
         "rosca": {
