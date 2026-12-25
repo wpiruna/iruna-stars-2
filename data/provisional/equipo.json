@@ -47,7 +47,7 @@
         "nombre": "El Remolino",
         "tipo": "rosca"
       },
-      "celebracion": "salpicar",
+      "celebracion": "sincronizada",
       "frases": [
         "¡Dámela dentro!"
       ]
@@ -134,7 +134,7 @@
         "defensa": 5,
         "agresividad": 4
       },
-      "celebracion": "salpicar",
+      "celebracion": "sincronizada",
       "frases": [
         "¡Al palo largo!"
       ]

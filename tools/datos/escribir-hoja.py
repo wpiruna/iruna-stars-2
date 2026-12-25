@@ -2,8 +2,8 @@
 
 Usage: python3 -I tools/datos/escribir-hoja.py <sheet.ods> <values.json> <out.ods>  (write to a copy, check, then replace)
 values.json: {"<dorsal>": {"velocidad": 7, "rasgo": "Leñador", "piel": "Clara", ...}, ...}  (only the cells to
-write; numbers 1-10 for the bars, text for Rasgo and for the five columns of how he looks, which are added
-after the last one, with their dropdowns, the first time they are needed)
+write; numbers 1-10 for the bars, text for Rasgo, Celebración, Tiro especial, Frase and for the five columns of how
+he looks, which are added after the last one, with their dropdowns, the first time they are needed)
 """
 import json, re, sys, unicodedata, zipfile
 
@@ -16,13 +16,17 @@ def norm(s):
 
 KEYS = {'velocidad': 'velocidad', 'resistencia': 'resistencia', 'potencia': 'potencia', 'precision': 'precision', 'pase': 'pase',
         'habilidad': 'habilidad', 'defensa': 'defensa', 'agresividad': 'agresividad', 'reflejos': 'reflejos',
-        'colocacion': 'colocacion', 'salida': 'salida', 'rasgo': 'rasgo'}
+        'colocacion': 'colocacion', 'salida': 'salida', 'rasgo': 'rasgo', 'celebracion': 'celebracion', 'tiro especial': 'tiro', 'frase': 'frase'}
+# What the dropdown of Celebración offers: the names of the page with buttons (and of `PARTY` in src/render/party.ts).
+PARTIES = ['Cada vez una', 'Puño al cielo', 'Saca músculo', 'Va por el banquillo', 'Piña', 'Aizkolari', 'La trainera', 'El tiburón',
+           'Natación sincronizada', 'El selfi', 'Llamada a casa', 'A dormir', 'El avión', 'Corazones',
+           'El bailoteo', 'Besos a la grada']
 LOOKS = {'barba': ('Barba', ['Sin barba', 'De tres días', 'Con barba']),
          'color': ('Color de barba', ['Negra', 'Castaña', 'Rubia', 'Pelirroja', 'Canosa']),
          'piel': ('Piel', ['Muy clara', 'Clara', 'Media', 'Morena', 'Oscura']),
          'complexion': ('Complexión', ['Delgado', 'Normal', 'Fuerte', 'Corpulento']),
          'altura': ('Altura', ['Bajo', 'Normal', 'Alto', 'Muy alto'])}
-TEXT_KEYS = {'rasgo', *LOOKS}
+TEXT_KEYS = {'rasgo', 'celebracion', 'tiro', 'frase', *LOOKS}
 CELL = re.compile(r'<table:(covered-)?table-cell\b([^>]*?)(/>|>(.*?)</table:(?:covered-)?table-cell>)', re.S)
 
 def cells_of(row):
@@ -69,7 +73,7 @@ for i, (attrs, inner, covered) in enumerate(header):
     k = norm(text(inner))
     if k in KEYS: col[KEYS[k]] = i
     if k == 'dorsal': col['dorsal'] = i
-missing = [k for k in KEYS if k not in col]
+missing = [k for k in KEYS.values() if k not in col]
 assert not missing, f'faltan columnas: {missing}'
 
 written = {}
@@ -124,6 +128,12 @@ if add:
     new_table = new_table[:rows[0].start()] + row_xml(rows[0].group(0), head) + new_table[rows[0].end():]
 
 content = content[:start] + new_table + content[end:]
+if any('celebracion' in v for v in written.values()):
+    used = re.search(r'table:content-validation-name="([^"]*)"', cells_of(rows[1].group(0))[col['celebracion']][0])
+    if used:
+        options = ';'.join(f'&quot;{o}&quot;' for o in PARTIES)
+        content = re.sub(r'(<table:content-validation table:name="%s" table:condition=")[^"]*"' % re.escape(used.group(1)),
+                         lambda m: f'{m.group(1)}of:cell-content-is-in-list({options})"', content, count=1)
 if add:
     lists = ''.join('<table:content-validation table:name="aspecto-%s" table:condition="of:cell-content-is-in-list(%s)" table:allow-empty-cell="true" '
                     'table:display-list="unsorted" table:base-cell-address="Jugadores.A2"/>' % (k, ';'.join(f'&quot;{o}&quot;' for o in LOOKS[k][1])) for k in add)

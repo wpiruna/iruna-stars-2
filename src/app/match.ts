@@ -34,7 +34,7 @@ import type { MatchSummary } from './records';
 import { dangersOf } from './report';
 import { shotName } from './special';
 import { frameParty } from '../render/director';
-import { PARTIES, Party, partyFor, type BigParty, type Cue, type PartyKind } from '../render/party';
+import { nextParty, Party, PARTY_GAP, partyFor, type BigParty, type Cue, type PartyKind } from '../render/party';
 import type { Goal } from '../sim/field';
 import { vibrate } from './platform';
 import type { DebugCall, Session } from './session';
@@ -132,7 +132,6 @@ export class MatchSession implements Session {
   /** A celebration on, or waiting for its moment; and what comes after it. */
   private party: Party | null = null;
   private toParty: { kind: PartyKind | BigParty; star: Swimmer } | null = null;
-  private lastParty: PartyKind | null = null;
   private specialId = 0;
   private specialTimer = -1;
   private chatter = 9;
@@ -1134,10 +1133,12 @@ export class MatchSession implements Session {
   private partyOf(star: Swimmer, score: readonly [number, number]): { kind: PartyKind | BigParty; star: Swimmer } {
     if (score[0] - score[1] === 1 && this.left <= 40) return { kind: 'winner', star };
     const wish = star.player.celebration;
-    let kind: PartyKind = !wish || wish === 'any' ? partyFor(star.player.id) : wish;
-    // «Absurda»: never the same one twice in a row.
-    while (wish === 'any' && (kind === this.lastParty || kind === partyFor(star.player.id))) kind = this.rng.pick([...PARTIES]);
-    this.lastParty = kind;
+    const { save } = this.deps;
+    const kind = wish === 'any' ? nextParty(save.get().parties, () => this.rng.next()) : (wish ?? partyFor(star.player.id));
+    // Remembered from one match to the next, so that they do not start over each time.
+    save.update((draft) => {
+      draft.parties = [...draft.parties, kind].slice(-PARTY_GAP);
+    });
     return { kind, star };
   }
 

@@ -29,7 +29,7 @@ export type SoundName =
   | 'success'
   | 'fanfare'
   /** Celebrations (E6): wood, an axe, a camera, a phone, a shark, a waltz, a disco… */
-  | 'tok' | 'plank' | 'chop' | 'shutter' | 'ring' | 'snore' | 'whoosh' | 'menace' | 'waltz' | 'disco' | 'hush' | 'kiss' | 'special';
+  | 'tok' | 'chop' | 'shutter' | 'ring' | 'snore' | 'whoosh' | 'menace' | 'waltz' | 'disco' | 'kiss' | 'special';
 
 /** What the crowd reacts to. "Us" is always our team. */
 export type CrowdMoment =
@@ -660,14 +660,6 @@ export class Sfx {
           this.tone(420, now, 0.09, 0.26 * level, 'sine', { attack: 0.002, to: 260 });
           this.burst(now, 0.03, 0.2 * level, { type: 'bandpass', from: 1500, to: 900, q: 3 });
           break;
-        case 'plank': {
-          // Each plank of the txalaparta has its own voice.
-          const pitch = 300 + 260 * level;
-          this.tone(pitch, now, 0.13, 0.24, 'sine', { attack: 0.002, to: pitch * 0.86 });
-          this.tone(pitch * 2.76, now, 0.05, 0.07, 'sine', { attack: 0.002 });
-          this.burst(now, 0.02, 0.14, { type: 'bandpass', from: 2200, to: 1500, q: 2 });
-          break;
-        }
         case 'chop':
           this.tone(190, now, 0.16, 0.4, 'triangle', { attack: 0.002, to: 80 });
           this.burst(now, 0.07, 0.42, { type: 'bandpass', from: 2400, to: 900, q: 1.6 });
@@ -704,9 +696,6 @@ export class Sfx {
             for (const [k, frequency] of [[0, 110], [0.115, 220], [0.23, 110], [0.345, 220]] as const) this.tone(frequency * ([1, 1, 1.189, 0.891][beat >> 1] ?? 1), at + k, 0.1, 0.13, 'sawtooth', { attack: 0.005 });
             if (beat % 2 === 1) this.burst(at, 0.12, 0.2, { type: 'bandpass', from: 1800, to: 1400, q: 0.8 });
           }
-          break;
-        case 'hush':
-          this.burst(now, 1.1, 0.16, { type: 'highpass', from: 4200, to: 5200, q: 0.6, swell: 0.12 });
           break;
         case 'kiss':
           this.tone(620, now, 0.09, 0.16, 'sine', { attack: 0.004, to: 1500 });

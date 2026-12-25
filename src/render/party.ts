@@ -7,7 +7,7 @@ import type { SoundName } from '../audio/sfx';
 import type { Move } from './anim';
 
 export const PARTIES = [
-  'fist', 'biceps', 'bench', 'hug', 'axe', 'trainera', 'shark', 'synchro', 'selfie', 'phone', 'sleep', 'txalaparta', 'plane', 'heart', 'hush', 'dance', 'kiss',
+  'fist', 'biceps', 'bench', 'hug', 'axe', 'trainera', 'shark', 'synchro', 'selfie', 'phone', 'sleep', 'plane', 'heart', 'dance', 'kiss',
 ] as const;
 export type PartyKind = (typeof PARTIES)[number];
 /** The ones nobody picks: the goal that wins the match, tossing the star, and Miriam in the water. */
@@ -33,10 +33,8 @@ export const PARTY: Record<PartyKind | BigParty, Style> = {
   selfie: { name: 'El selfi', seconds: 3.4, lines: ['¡Decid GOOOL!', 'Esta, para el grupo.', 'Con filtro y todo.'] },
   phone: { name: 'Llamada a casa', seconds: 3.6, lines: ['¿Ama? ¡Que he marcado!', '¿Sí? ¿La Selección?', 'Luego te llamo, que hay partido.'] },
   sleep: { name: 'A dormir', seconds: 3.6, lines: ['Despertadme en la final.', 'Cinco minutitos más…', 'Marcar cansa mucho.'] },
-  txalaparta: { name: 'Txalaparta', seconds: 4, lines: ['¡Que retumbe la piscina!', 'Concierto gratis.'] },
   plane: { name: 'El avión', seconds: 3.6, lines: ['¡Despegamos!', 'Abróchense los gorros.', 'Aterrizamos en la final.'] },
   heart: { name: 'Corazones', seconds: 3.2, lines: ['¡Os quiero a todos!', 'Va por la grada.', 'Con todo el cariño.'] },
-  hush: { name: 'Chitón', seconds: 3.2, lines: ['Chssst…', 'No se oye nada, ¿no?', 'Silencio, que se rueda.'] },
   dance: { name: 'El bailoteo', seconds: 4, lines: ['¡Dale a la música!', 'Bailo mejor que tiro.', '¡Que no pare la fiesta!'] },
   kiss: { name: 'Besos a la grada', seconds: 3.2, lines: ['¡Muaaa!', 'Hay para todos.', 'Guapos, que sois unos guapos.'] },
   winner: { name: 'Gol de la victoria', seconds: 4.4, lines: ['¡¡TOMAAAAA!!', '¡¡NO ME LO CREO!!', '¡¡QUE SE ACABA, QUE SE ACABA!!'] },
@@ -126,7 +124,7 @@ export class Party {
 
   /** The ones that need everybody; the rest are one man's thing. */
   get crowd(): boolean {
-    return this.kind === 'hug' || this.kind === 'trainera' || this.kind === 'winner' || this.kind === 'toss' || this.kind === 'coach' || this.kind === 'txalaparta' || this.kind === 'synchro' || this.kind === 'dance';
+    return this.kind === 'hug' || this.kind === 'trainera' || this.kind === 'winner' || this.kind === 'toss' || this.kind === 'coach' || this.kind === 'synchro' || this.kind === 'dance';
   }
 
   /** The bench jumps in too (so it is not on the deck). */
@@ -180,11 +178,6 @@ export class Party {
         if (i > 4) return null;
         const to = this.arrive(i, x + this.slide - 1.35 * i, y + 0.02 * i, 0.9);
         return to.there ? this.pose(x + this.slide - 1.35 * i, y + 0.02 * i, 'row', this.stroke, 2) : swim(to);
-      }
-      case 'txalaparta': {
-        if (i > 1) return null;
-        const to = this.arrive(i, x + 1.7, y + 0.05, 0.7);
-        return to.there ? this.pose(to.x, to.y, 'beat', (loop(t, 13, 6) + 3) % 6) : swim(to);
       }
       case 'synchro': {
         const a = around(1.75, t * 0.9);
@@ -268,16 +261,12 @@ export class Party {
         return at('phone', 6, 4);
       case 'sleep':
         return at('sleep', 2.4, 4);
-      case 'txalaparta':
-        return this.pose(x - 0.5, y, 'beat', loop(t, 13, 6));
       case 'plane': {
         const turn = t * 1.7 - 1.2;
         return this.pose(x + Math.sin(turn) * 2, y + 0.3 + Math.sin(turn * 2) * 0.5, 'plane', loop(t, 6, 6));
       }
       case 'heart':
         return at('heart', 4.5, 4);
-      case 'hush':
-        return at('hush', 3, 4);
       case 'dance':
         return at('dance', 9, 8);
       case 'kiss':
@@ -375,9 +364,6 @@ export class Party {
         every(0.55, 0.7, (n) => [{ type: 'float', text: n % 3 === 2 ? 'Zzz' : 'Z', color: 0xbfe9ff, x: x - 0.6 + jitter(0.3), y: y - 0.3 }]);
         every(1.65, 0.7, () => [{ type: 'sound', name: 'snore' }]);
         break;
-      case 'txalaparta':
-        every(1 / 6.5, 0.7, (n) => [{ type: 'splash', x: x + (n % 4 < 2 ? -0.5 : 1.7) + (n % 2 === 0 ? 0.35 : -0.35), y: y + 0.45, strength: 0.22 }, { type: 'sound', name: 'plank', level: ((n * 7) % 5) / 4 }]);
-        break;
       case 'plane':
         every(0.12, 0.2, () => [{ type: 'wake', x: s.x, y: s.y }]);
         once(0.3, { type: 'sound', name: 'whoosh' });
@@ -385,10 +371,6 @@ export class Party {
         break;
       case 'heart':
         every(0.24, 0.6, () => [{ type: 'float', text: '♥', color: this.random() < 0.5 ? 0xff5a7a : 0xffb3c4, x: x + jitter(1.8), y: y - 0.2 + jitter(0.4) }]);
-        break;
-      case 'hush':
-        once(0.35, { type: 'sound', name: 'hush' });
-        every(1.1, 1.1, () => [{ type: 'float', text: 'chssst', color: 0xffffff, x: x - 0.7 + jitter(0.3), y: y - 0.3 }]);
         break;
       case 'dance':
         once(0.05, { type: 'sound', name: 'disco' });
@@ -420,6 +402,16 @@ export class Party {
     }
     return out;
   }
+}
+
+/** How many others go by before a celebration may come back, for those who do a different one each time. */
+export const PARTY_GAP = 10;
+
+/** «Cada vez una»: any of the ones that have not been seen lately, whoever scores. */
+export function nextParty(recent: readonly string[], random: () => number): PartyKind {
+  const gone = recent.slice(-PARTY_GAP);
+  const left = PARTIES.filter((kind) => !gone.includes(kind));
+  return left[Math.floor(random() * left.length)] ?? 'fist';
 }
 
 /** A celebration for whoever has not chosen one: always the same for the same player. */

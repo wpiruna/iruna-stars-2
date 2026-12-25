@@ -127,8 +127,10 @@ const KEEPER_COLUMNS: Record<KeeperStatKey, string> = {
 };
 
 const CELEBRATION_LABELS: Record<string, (typeof CELEBRATIONS)[number]> = {
+  'cada vez una': 'absurda',
   'puno arriba': 'puno_arriba',
-  salpicar: 'salpicar',
+  // From the first sheet: the one with the most splashing.
+  salpicar: 'sincronizada',
   'senalar al banquillo': 'senalar_banquillo',
   'senalar banquillo': 'senalar_banquillo',
   'a la grada': 'besos',
@@ -144,10 +146,9 @@ const CELEBRATION_LABELS: Record<string, (typeof CELEBRATIONS)[number]> = {
   'a dormir': 'siesta',
   'el avion': 'avion',
   corazones: 'corazon',
-  chiton: 'silencio',
   'el bailoteo': 'baile',
   'besos a la grada': 'besos',
-  ...selfLabels(['musculo', 'abrazo', 'aizkolari', 'trainera', 'tiburon', 'sincronizada', 'selfi', 'telefono', 'siesta', 'txalaparta', 'avion', 'corazon', 'silencio', 'baile', 'besos', 'absurda'] as const),
+  ...selfLabels(['musculo', 'abrazo', 'aizkolari', 'trainera', 'tiburon', 'sincronizada', 'selfi', 'telefono', 'siesta', 'avion', 'corazon', 'baile', 'besos', 'absurda'] as const),
 };
 const PHRASE_LABELS: Record<string, PhraseType> = {
   'emilio antes del partido': 'emilio_previa',

@@ -1,7 +1,7 @@
 {
   "_nota": "Propuesta de celebración para cada dorsal nuestro (E6), hasta que Julián elija en la columna Celebración de la hoja, que manda. Las posibles son las de CELEBRATIONS en src/data/schema.ts.",
   "celebraciones": {
-    "1": "silencio", "2": "aizkolari", "3": "musculo", "4": "avion", "5": "siesta", "6": "selfi", "7": "tiburon", "8": "baile", "9": "telefono", "10": "trainera",
-    "11": "sincronizada", "12": "txalaparta", "13": "puno_arriba", "14": "senalar_banquillo", "15": "corazon", "16": "abrazo", "17": "sincronizada", "18": "besos", "19": "avion"
+    "1": "absurda", "2": "aizkolari", "3": "musculo", "4": "avion", "5": "siesta", "6": "selfi", "7": "tiburon", "8": "baile", "9": "telefono", "10": "trainera",
+    "11": "sincronizada", "12": "absurda", "13": "puno_arriba", "14": "senalar_banquillo", "15": "corazon", "16": "abrazo", "17": "sincronizada", "18": "besos", "19": "avion"
   }
 }

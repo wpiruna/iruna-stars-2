@@ -167,7 +167,7 @@ const SHOT: Record<NonNullable<PlayerData['tiroEspecial']>['tipo'], SpecialShotT
 };
 const CELEBRATION: Record<NonNullable<PlayerData['celebracion']>, Celebration> = {
   puno_arriba: 'fist', musculo: 'biceps', senalar_banquillo: 'bench', abrazo: 'hug', aizkolari: 'axe', trainera: 'trainera', tiburon: 'shark', sincronizada: 'synchro', selfi: 'selfie',
-  telefono: 'phone', siesta: 'sleep', txalaparta: 'txalaparta', salpicar: 'txalaparta', avion: 'plane', corazon: 'heart', silencio: 'hush', baile: 'dance', besos: 'kiss', absurda: 'any',
+  telefono: 'phone', siesta: 'sleep', avion: 'plane', corazon: 'heart', baile: 'dance', besos: 'kiss', absurda: 'any',
 };
 const BEARD = { no: 'none', tres_dias: 'stubble', si: 'full' } as const;
 const HAIR = { negra: 'black', castana: 'brown', rubia: 'blond', pelirroja: 'red', canosa: 'grey' } as const;

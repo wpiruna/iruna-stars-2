@@ -9,7 +9,7 @@ import type { Player, Team } from '../../src/data/model';
 import { CELEBRATIONS } from '../../src/data/schema';
 import { parseSave } from '../../src/persist/storage';
 import atlas from '../../src/render/atlas/jugadores.json';
-import { PARTIES, PARTY, Party, partyFor, type Cue } from '../../src/render/party';
+import { nextParty, PARTIES, PARTY, Party, PARTY_GAP, partyFor, type Cue } from '../../src/render/party';
 import { Rng } from '../../src/core/rng';
 import type { Match } from '../../src/sim/match/match';
 import type { MatchEvent } from '../../src/sim/match/types';
@@ -58,6 +58,24 @@ describe('celebraciones', () => {
     expect(new Set(Array.from({ length: 80 }, (_, i) => partyFor(`p${i}`))).size).toBeGreaterThan(10);
   });
 
+  it('cada vez una: ninguna vuelve hasta que han salido otras diez, y salen todas', () => {
+    const rng = new Rng('cada-vez-una');
+    const seen: string[] = [];
+    // Only the last ones are kept in the save, as the match does.
+    let recent: string[] = [];
+    for (let goal = 0; goal < 400; goal++) {
+      const kind = nextParty(recent, () => rng.next());
+      expect(seen.slice(-PARTY_GAP)).not.toContain(kind);
+      seen.push(kind);
+      recent = [...recent, kind].slice(-PARTY_GAP);
+    }
+    expect(new Set(seen.slice(0, 60)).size).toBe(PARTIES.length);
+    // They come from a save: whatever is written there, one comes out.
+    expect(PARTIES).toContain(nextParty(['ya-no-existe', ...PARTIES], () => 0.999));
+    expect(parseSave(JSON.stringify({ version: 1, parties: ['axe', 'kiss'] })).parties).toEqual(['axe', 'kiss']);
+    expect(parseSave(JSON.stringify({ version: 1, parties: 7, tutorial: ['pase'] }))).toMatchObject({ parties: [], tutorial: ['pase'] });
+  });
+
   it('Miriam solo vuela en la de campeones, y acaba en el agua', () => {
     expect(new Party('toss', cast(6), field, () => 0).coach).toBeNull();
     const show = new Party('coach', cast(12), field, () => 0);
@@ -71,7 +89,7 @@ describe('celebraciones', () => {
   });
 
   it('todas las de la hoja se entienden, con el nombre del menú o con el corto', () => {
-    for (const written of [...PARTIES.map((k) => PARTY[k].name), 'Puño arriba', 'Aizkolari', 'trainera', 'Tiburón', 'Señalar al banquillo', 'Absurda', 'Salpicar', 'Besos']) {
+    for (const written of [...PARTIES.map((k) => PARTY[k].name), 'Puño arriba', 'Aizkolari', 'trainera', 'Tiburón', 'Señalar al banquillo', 'Cada vez una', 'Absurda', 'Salpicar', 'Besos']) {
       const { players, warnings } = convertWorkbook([playersSheet([{ Activo: 'Sí', Dorsal: 7, Mote: 'Uno', Puesto: 'lateral', Celebración: written }])]) as unknown as { players: { celebracion?: string }[]; warnings: { mensaje: string; columna?: string }[] };
       expect(warnings.filter((w) => w.columna === 'Celebración'), written).toEqual([]);
       expect(CELEBRATIONS, written).toContain(players[0]?.celebracion);

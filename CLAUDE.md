@@ -404,5 +404,9 @@ Siguen vigentes salvo lo que diga el apartado anterior. «F1…F7» son las fase
 - `src/app/matchlog.ts` cuenta lo que hace cada uno a partir de los eventos (un test lo cuadra con el marcador en partidos reales) y saca el
   mejor y los momentos; `records.ts` lo suma a la partida guardada; `epilogue.ts` tiene los textos; `ui/screens/Cabinet.tsx` lo enseña.
 - La escena de campeones es un `MatchSession` con `finale`: se ve con `?pantalla=campeones`. La vitrina, con `?pantalla=vitrina&pestana=album`.
+- Las 19 van a «Cada vez una» (Julián, 25-12-2026: que sean variadas, marque quien marque): `nextParty` elige entre las que no han salido en
+  los últimos `PARTY_GAP` (10) goles, y `save.parties` lo recuerda de un partido a otro. Tiro especial y Frase, vacíos a propósito: valen el
+  nombre automático y las frases de cada celebración. Quitó *chitón* y *txalaparta*: sus dibujos (`hush` y `beat`) siguen en las láminas y en
+  `fiesta.js`, sin usar; borrarlos de ahí y de `anim.ts` cuando toque volver a hornear. `escribir-hoja.py` ya escribe *Celebración*, *Tiro especial* y *Frase*.
 - En desarrollo, `__prueba.sesion.beginParty('axe', jugador)` pone cualquier celebración.
 - Las claves «_nota» de `data/*.json` no van al build (`dropNotes` en `vite.config.ts`): el JavaScript está cerca de su límite de 400 KB.

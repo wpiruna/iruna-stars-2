@@ -95,11 +95,12 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 ## 6. Personalidad (E6; sigue GDD §17)
 
 - **Celebraciones**: tras un gol nuestro, el goleador celebra a su manera delante de nuestro banquillo (3–4 s, se salta con cualquier botón)
-  y luego va la repetición. El partido espera: nada de lo que se ve cambia la simulación. Son 17: puño al cielo, saca músculo, va por el
-  banquillo, piña, aizkolari, trainera, tiburón (ronda al portero rival), natación sincronizada, selfi, llamada a casa, a dormir, txalaparta,
-  avión, corazones, chitón, bailoteo y besos a la grada. Cada una tiene sus frases; si la hoja trae *Frase* para él, sale la mitad de las veces.
+  y luego va la repetición. El partido espera: nada de lo que se ve cambia la simulación. Son 15: puño al cielo, saca músculo, va por el
+  banquillo, piña, aizkolari, trainera, tiburón (ronda al portero rival), natación sincronizada, selfi, llamada a casa, a dormir,
+  avión, corazones, bailoteo y besos a la grada. Cada una tiene sus frases; si la hoja trae *Frase* para él, sale la mitad de las veces.
 - La de cada uno la dice la columna *Celebración* de la hoja; mientras esté vacía, vale la propuesta de `data/provisional/personalidad.json`.
-  «Absurda» es una distinta cada vez.
+  «Cada vez una» (o «Absurda») es una distinta en cada gol: ninguna vuelve hasta que han salido otras diez, tampoco de un partido a otro.
+  Julián la ha elegido para los 19 (25-12-2026): variadas, marque quien marque. Eran 17; quitó chitón y txalaparta.
 - Tres son de todos: el **gol de la victoria** (nos pone por delante en los últimos 40 s), el **manteo** al mejor del partido al ganar, y
   **Miriam al agua** al ganar la Copa, también si se gana en los penaltis.
 - **Racha**: de cero a llena con goles, robos, paradas, tapones, exclusiones del rival y amagos que cuelan; baja al encajar y, muy despacio,

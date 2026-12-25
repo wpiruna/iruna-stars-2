@@ -46,6 +46,8 @@ const SaveSchema = z.object({
     .default(null),
   /** Lessons of «Aprende a jugar» already passed (lesson ids). */
   tutorial: z.array(z.string()).default(() => []),
+  /** The last celebrations seen, oldest first, so that the next one is another (src/render/party.ts). */
+  parties: z.array(z.string()).default(() => []),
   /** The Copa in progress, or the last one until another is started (src/app/cup.ts). */
   cup: CupStateSchema.nullable().default(null),
   /** Kept as opaque records so older saves stay readable; finished cups are `CupRecord`s. */
@@ -82,7 +84,7 @@ export function parseSave(raw: string | null): SaveData {
     const attempt = SettingsSchema.safeParse({ ...save.settings, [key]: stored[key] });
     if (stored[key] !== undefined && attempt.success) save.settings = attempt.data;
   }
-  for (const key of ['history', 'records', 'album', 'cup', 'squad', 'tutorial'] as const) {
+  for (const key of ['history', 'records', 'album', 'cup', 'squad', 'tutorial', 'parties'] as const) {
     const attempt = SaveSchema.safeParse({ ...save, [key]: source[key] });
     if (source[key] !== undefined && attempt.success) Object.assign(save, { [key]: attempt.data[key] });
   }
