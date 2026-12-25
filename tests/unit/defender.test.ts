@@ -195,6 +195,25 @@ describe('ayuda', () => {
     expect(seen).toBeGreaterThanOrEqual(2);
   }, SLOW);
 
+  it('pedida con el balón en el aire, o tras ir a robar, sale igual en cuanto alguien la tiene', () => {
+    let asked = 0;
+    let came = 0;
+    for (let i = 0; i < 14; i++) {
+      const match = lab(`ayuda-aire-${i}`);
+      const inAir = i % 2 === 0;
+      const now = (): boolean => (inAir ? match.ball.flight?.kind === 'pass' : match.defence.shown?.near === true) && match.phase === 'positional';
+      for (let k = 0; k < 60 * 20 && !now(); k++) runMatch(match, {}, 1);
+      if (!now()) continue;
+      asked++;
+      let help = false;
+      // Held until somebody comes, the ball is ours or they shoot.
+      for (let k = 0; k < 60 * 3 && !help && match.possession === 1 && !match.charging; k++) help = runMatch(match, { skill: true }, 1).some((e) => e.type === 'help' && e.called);
+      if (help || match.possession !== 1) came++;
+    }
+    expect(asked).toBeGreaterThan(8);
+    expect(came / asked).toBeGreaterThan(0.75);
+  }, SLOW);
+
   it('en zona doblan solos al boya; en presión, no', () => {
     const helps = (tactic: 'zone' | 'press'): number => {
       let n = 0;

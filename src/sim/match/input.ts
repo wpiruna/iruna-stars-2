@@ -43,6 +43,8 @@ export class MatchInput {
   private skillMoved = false;
   private swimming = false;
   private helping = false;
+  /** Letting go of HABILIDAD does nothing: the press already did. */
+  private tapUsed = false;
   private now = 0;
 
   constructor(
@@ -63,9 +65,13 @@ export class MatchInput {
     return this.context;
   }
 
-  /** The press of HABILIDAD has already done something: letting go, or holding on, does nothing more. */
-  consumeSkill(): void {
-    this.skillMoved = true;
+  /**
+   * The press of HABILIDAD has already done something: letting go does nothing more. Holding on still
+   * calls for help, unless what it did takes him out of it (`all`: a jump, a burst).
+   */
+  consumeSkill(all: boolean): void {
+    this.tapUsed = true;
+    if (all) this.skillMoved = true;
   }
 
   update(pad: PadState, context: ControlContext, dtMs: number): MatchIntent[] {
@@ -140,7 +146,7 @@ export class MatchInput {
         // letting go soon is the usual action and holding it calls a team-mate to help.
         if (skillDown) {
           this.skillDownAt = this.now;
-          this.skillMoved = false;
+          this.skillMoved = this.tapUsed = false;
           out.push({ type: 'skillDown' });
         }
         if (pad.skill && !this.skillMoved && !this.helping && this.now - this.skillDownAt >= this.helpMs) {
@@ -149,7 +155,7 @@ export class MatchInput {
         }
         if (skillUp) {
           if (this.helping) out.push({ type: 'helpEnd' });
-          else if (!this.skillMoved) out.push({ type: 'skillTap' });
+          else if (!this.skillMoved && !this.tapUsed) out.push({ type: 'skillTap' });
           this.helping = false;
         }
         if (shotDown) out.push({ type: 'contactStart' });

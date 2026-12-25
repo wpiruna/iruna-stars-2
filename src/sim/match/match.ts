@@ -235,6 +235,8 @@ interface HumanDefence {
   pressedAt: number;
   /** How the player has told him to mark their centre, for the rest of this attack. */
   stance: CentreStance | null;
+  /** HABILIDAD is held: as soon as one of theirs has the ball, somebody goes to help. */
+  wantsHelp: boolean;
   /** He is saying it right now (the pad is held): once he lets go the control follows the ball again. */
   told: boolean;
   contact: { on: Swimmer; start: number; held: boolean; until: number; checks: number; nextCheck: number; urgent: boolean } | null;
@@ -400,6 +402,7 @@ export class Match {
     stealReady: 0,
     pressedAt: -Infinity,
     stance: null,
+    wantsHelp: false,
     told: false,
     contact: null,
   };
@@ -2095,14 +2098,15 @@ export class Match {
           break;
         case 'skillDown':
           // In time to steal or to block: now, not when he lets go.
-          if (this.defenceNow(events)) this.input.consumeSkill();
-          else this.human.pressedAt = this.time;
+          this.pressSkill(events);
           break;
         case 'helpStart':
           this.human.pressedAt = -Infinity;
+          this.human.wantsHelp = true;
           this.callHelp(events);
           break;
         case 'helpEnd':
+          this.human.wantsHelp = false;
           if (this.help?.called) this.clearHelp();
           break;
         case 'shotStart':
@@ -2248,13 +2252,20 @@ export class Match {
     events.push({ type: 'switch', to: best, manual: true });
   }
 
+  /** HABILIDAD has just been pressed in defence. */
+  private pressSkill(events: MatchEvent[]): void {
+    const did = this.defenceNow(events);
+    if (did === null) this.human.pressedAt = this.time;
+    else this.input.consumeSkill(did === 'body');
+  }
+
   /**
-   * HABILIDAD in defence, the instant it is pressed: what depends on the moment. The burst on the
-   * break, the jump at a shot, and the steal while the ball is being shown. True if it did something.
+   * What depends on the instant it is pressed: the burst on the break and the jump at a shot (`body`:
+   * he is busy with it), and going for the ball while it is being shown (`hand`). Null if nothing.
    */
-  private defenceNow(events: MatchEvent[]): boolean {
+  private defenceNow(events: MatchEvent[]): 'body' | 'hand' | null {
     const sel = this.selected;
-    if (!sel) return false;
+    if (!sel) return null;
     const h = this.human;
     const d = this.m.defensa;
     if (this.phase === 'transition' || this.ball.free) {
@@ -2263,21 +2274,21 @@ export class Match {
         h.burstReady = this.time + d.aceleron.enfriamiento;
         events.push({ type: 'burst', who: sel });
       }
-      return true;
+      return 'body';
     }
     const c = this.charging;
     if (c && c.shooter.team !== sel.team && dist(sel.pos, c.shooter.pos) < d.bloqueo.distancia) {
-      if (this.time < h.fallUntil) return true;
+      if (this.time < h.fallUntil) return 'body';
       h.jumpUntil = this.time + d.bloqueo.ventana;
       h.fallUntil = h.jumpUntil + d.bloqueo.caida;
       this.jumpy = Math.min(1, this.jumpy + 0.34);
       events.push({ type: 'blockTry', by: sel });
-      return true;
+      return 'body';
     }
-    if (!this.windup) return false;
+    if (!this.windup) return null;
     if (dist(sel.pos, this.windup.passer.pos) < d.robo.distancia) this.trySteal(sel, this.windup.passer, true, events);
     else this.readLane(sel, events);
-    return true;
+    return 'hand';
   }
 
   /** HABILIDAD in a set defence with nothing to time: a steal at random next to the ball, or reading the lane. */
@@ -2343,11 +2354,11 @@ export class Match {
   }
 
   /** HABILIDAD held in defence: whoever is nearest leaves his man and goes to the one with the ball. */
-  private callHelp(events: MatchEvent[]): void {
+  private callHelp(events: MatchEvent[], first = true): void {
     const our = this.sides.find((s) => s.human);
     const holder = this.ball.holder;
     if (!our || this.phase !== 'positional' || !holder || holder.team === our.index || holder.keeper || this.zones.size > 0) return;
-    if (!this.startHelp(our, holder, true, events)) events.push({ type: 'noReceiver', at: { ...holder.pos } });
+    if (!this.startHelp(our, holder, true, events) && first) events.push({ type: 'noReceiver', at: { ...holder.pos } });
   }
 
   private startHelp(def: Side, on: Swimmer, called: boolean, events: MatchEvent[]): boolean {
@@ -2390,6 +2401,9 @@ export class Match {
     const holder = this.ball.holder;
     const help = this.help;
     if (help && (help.on !== holder || this.time > help.until)) this.clearHelp();
+    // Still asking for it: the ball was in the air, or it has gone to another one.
+    if (this.input.current !== 'defend') this.human.wantsHelp = false;
+    if (this.human.wantsHelp && !this.help && holder) this.callHelp(events, false);
     const def = this.defendingSide;
     if (this.helpAt >= 0 && this.time >= this.helpAt) {
       this.helpAt = -1;
@@ -2574,7 +2588,7 @@ export class Match {
     const sel = this.selected;
     if (this.time - this.human.pressedAt <= a.antes && sel) {
       this.human.pressedAt = -Infinity;
-      if (this.defenceNow(events)) this.input.consumeSkill();
+      this.pressSkill(events);
     }
   }
 
