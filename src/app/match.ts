@@ -7,7 +7,8 @@ import type { Renderer } from 'pixi.js';
 import type { Sfx } from '../audio/sfx';
 import { Rng } from '../core/rng';
 import { pickPhrase, type GameData } from '../data/load';
-import type { Player, Referee, Team } from '../data/model';
+import { STYLE_NOTE, type Player, type Referee, type Team } from '../data/model';
+import type { Tactic } from '../sim/match/defence';
 import type { Controller } from '../input/controller';
 import type { SaveStore } from '../persist/storage';
 import type { Camera } from '../render/camera';
@@ -45,11 +46,30 @@ export interface MatchOptions {
   manUp?: 'attack' | 'defend';
   /** Referee of a friendly; null or missing = drawn at random. */
   refereeId?: string | null;
+  /** Defence lab: they attack us, six against six, over and over (`sure`: the lessons). */
+  defend?: { sure?: boolean };
+  /** How we defend (default: the tactic chosen last). */
+  tactic?: Tactic;
   /** Sees every event of the match (the tutorial). */
   observer?: (event: MatchEvent) => void;
   /** Metres of pool kept free above the set attack (room for the tutorial's coach card). */
   headroom?: number;
 }
+
+/** What Miriam says when they keep running the same play (data/jugadas.json), and when they get ready for ours. */
+const PLAY_LINE: Record<string, string> = {
+  boya: '¡Otra vez al boya! Tapadle por delante, o que alguien ayude.',
+  cambio: '¡La cambian de lado para tirar! Salid al otro lateral.',
+  cruce: '¡Siempre el mismo cruce! No le perdáis de vista.',
+  linea: '¡Entran por la línea! Quedaos por dentro.',
+  bombardeo: '¡Solo tiran de fuera! Saltad a tiempo.',
+  estrella: '¡Todo para el mismo! Encima de él, y que ayuden.',
+};
+const ADAPT_LINE = {
+  centre: '¡Se cierran sobre el boya! Ahora, de fuera.',
+  outside: '¡Salen a taparos el tiro! Buscad al boya o una entrada.',
+  drive: '¡Ya esperan las entradas! Amagad y tirad.',
+} as const;
 
 const who = (s: Swimmer): string => `Nº ${s.player.number} ${s.player.nickname.toUpperCase()}`;
 
@@ -86,6 +106,13 @@ export class MatchSession implements Session {
   private readonly rng: Rng;
   readonly counter: { attackers: number; defenders: number } | null;
   readonly manUp: 'attack' | 'defend' | null;
+  /** They attack us six against six, over and over. */
+  readonly defend: boolean;
+  /** Any of the drills: no score, no stand, no bench. */
+  private readonly lab: boolean;
+  /** What Miriam has already said in this match, and the plays she has seen from them. */
+  private readonly said = new Set<string>();
+  private readonly plays = new Map<string, number>();
   readonly referee: Referee | null;
   private readonly observer: ((event: MatchEvent) => void) | null;
   private readonly headroom: number;
@@ -133,6 +160,8 @@ export class MatchSession implements Session {
     this.observer = options.observer ?? null;
     this.headroom = options.headroom ?? 0;
     this.manUp = options.manUp ?? null;
+    this.defend = options.defend !== undefined;
+    this.lab = counter !== null || this.manUp !== null || this.defend;
     this.seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
     this.rng = new Rng(this.seed);
     const field = fieldFromRules(data.rules);
@@ -145,7 +174,7 @@ export class MatchSession implements Session {
     const bench = (team: Team, lineup: Player[]): Player[] =>
       team.players.filter((p) => p.position !== 'goalkeeper' && !lineup.includes(p)).slice(0, data.rules.convocatoria.suplentes);
     // The friendly's referee, or one at random; in the labs a neutral one.
-    const lab = counter !== null || this.manUp !== null;
+    const { lab } = this;
     const referee =
       data.referees.find((r) => r.id === options.refereeId) ??
       (lab ? (data.referees.find((r) => r.bias === 0) ?? data.referees[0]) : data.referees[Math.floor(this.rng.next() * data.referees.length)]) ??
@@ -155,7 +184,7 @@ export class MatchSession implements Session {
       field,
       formations: data.formations,
       sides: [
-        { team: ours, field: counter ? ourField.slice(0, counter.attackers) : ourField, bench: counter ? [] : squad.bench, keeper: squad.keeper, human: true },
+        { team: ours, field: counter ? ourField.slice(0, counter.attackers) : ourField, bench: counter ? [] : squad.bench, keeper: squad.keeper, human: true, tactic: options.tactic ?? save.settings.tactic },
         { team: rival, field: counter ? rivalField.slice(0, counter.defenders) : rivalField, bench: counter ? [] : bench(rival, rivalField), keeper: pickKeeper(rival), human: false },
       ],
       rules: data.rules,
@@ -183,6 +212,8 @@ export class MatchSession implements Session {
       autoSwitch: save.settings.autoSwitchDefender,
       ...(counter ? { counter } : {}),
       ...(this.manUp ? { manUp: this.manUp } : {}),
+      ...(options.defend ? { defend: options.defend } : {}),
+      plays: data.plays,
     });
     this.caps = capsOf(save.settings.cap);
     this.playView = new PlayView(
@@ -236,13 +267,13 @@ export class MatchSession implements Session {
         pendingChanges: 0,
       },
     });
-    if (this.manUp) {
-      const defending = this.manUp === 'defend';
+    if (this.manUp || this.defend) {
+      const defending = this.defend || this.manUp === 'defend';
       hud.set({
         mode: 'attack',
         match: null,
         attack: {
-          scenario: defending ? 'inferioridad' : 'superioridad',
+          scenario: this.defend ? 'defensa' : defending ? 'inferioridad' : 'superioridad',
           clock: Math.ceil(this.match.shotClock),
           attacks: this.match.counterAttempts,
           goals: 0,
@@ -253,7 +284,8 @@ export class MatchSession implements Session {
           rival: { id: rival.id, code: rival.code, name: rival.name, ...(rival.shield ? { shield: rival.shield } : {}) },
         },
       });
-      this.banner(defending ? '¡INFERIORIDAD!' : '¡SUPERIORIDAD!', defending ? 'bad' : 'great', defending ? 'Cinco contra seis: aguanta 18 segundos' : 'Seis contra cinco: mueve rápido y busca al libre');
+      if (this.defend) this.banner('¡A DEFENDER!', 'neutral', STYLE_NOTE[rival.style ?? 'balanced']);
+      else this.banner(defending ? '¡INFERIORIDAD!' : '¡SUPERIORIDAD!', defending ? 'bad' : 'great', defending ? 'Cinco contra seis: aguanta 18 segundos' : 'Seis contra cinco: mueve rápido y busca al libre');
     } else if (counter) {
       hud.set({
         mode: 'attack',
@@ -292,7 +324,7 @@ export class MatchSession implements Session {
   }
 
   setPaused(paused: boolean): void {
-    if (paused && !this.counter && !this.manUp) hud.set({ timeouts: { left: this.match.timeouts[0], now: this.match.canCallTimeout(0) } });
+    if (paused && !this.lab) hud.set({ timeouts: { left: this.match.timeouts[0], now: this.match.canCallTimeout(0) } });
     if (hud.get().paused !== paused) hud.set({ paused });
   }
 
@@ -302,7 +334,7 @@ export class MatchSession implements Session {
   }
 
   private showBench(reason: HudBench['reason'], tip = ''): void {
-    if (this.counter || this.manUp) return;
+    if (this.lab) return;
     this.benchReason = reason;
     this.benchTip = tip;
     this.setPaused(true);
@@ -335,6 +367,7 @@ export class MatchSession implements Session {
         tip: this.benchTip,
         deadBall: m.deadBall,
         tired: m.suggestChanges(0).length,
+        tactic: m.tacticOf(0),
       },
     });
   }
@@ -376,11 +409,26 @@ export class MatchSession implements Session {
     this.refreshBench();
   }
 
+  /** Another way to defend, from now on (and for the next match). */
+  benchTactic(tactic: Tactic): void {
+    this.match.setTactic(0, tactic);
+    this.deps.save.setSetting('tactic', tactic);
+    this.deps.sfx.play('click');
+    this.refreshBench();
+  }
+
   /** Our time-out (only with the ball): the bench opens with the coach's advice; it is called when it closes. */
   callTimeout(): void {
     if (!this.match.canCallTimeout(0)) return;
     const { data } = this.deps;
     this.showBench('timeout', pickPhrase(data, 'emilio_tiempo_muerto', () => this.rng.next(), this.rival.id, this.rival.name));
+  }
+
+  /** Something Miriam has noticed about them: once a match, and never over another thing she is saying. */
+  private say(key: string, text: string): void {
+    if (this.lab || this.said.has(key) || this.shoutTimer > 0) return;
+    this.said.add(key);
+    this.coach(text);
   }
 
   /** Miriam shouts from the edge, with her portrait. */
@@ -657,9 +705,13 @@ export class MatchSession implements Session {
   private refreshHud(): void {
     const m = this.match;
     this.refreshTags();
+    // HABILIDAD right now would be in time: the button (and the line of help) light up.
+    const { shown, jump } = m.defence;
+    const now = m.padMode !== 'none' && (shown?.near === true || jump?.now === true);
+    if (hud.get().now !== now) hud.set({ now });
     const lab = hud.get().attack;
-    if ((this.counter || this.manUp) && lab) {
-      const them = this.manUp === 'defend';
+    if (this.lab && lab) {
+      const them = this.defend || this.manUp === 'defend';
       const next = {
         ...lab,
         clock: Math.ceil(m.shotClock),
@@ -751,7 +803,34 @@ export class MatchSession implements Session {
         }
         break;
       case 'stealTry':
-        if (!event.won) sfx.play('splash', 0.3);
+        if (!event.won) sfx.play('splash', event.onTime ? 0.35 : 0.5);
+        if (save.settings.vibration) vibrate(event.onTime ? [14, 30, 14] : 30);
+        break;
+      case 'blockTry':
+        sfx.play('splash', 0.35);
+        break;
+      case 'stance':
+        sfx.play('click');
+        break;
+      case 'help':
+        sfx.play(event.called ? 'click' : 'splash', 0.4);
+        break;
+      case 'alone':
+        sfx.play('charge', 1);
+        break;
+      case 'play': {
+        // The third time they do the same thing, Miriam has seen it.
+        const times = (this.plays.get(event.id) ?? 0) + 1;
+        this.plays.set(event.id, times);
+        const line = PLAY_LINE[event.id];
+        if (times === 3 && line) this.say(`play:${event.id}`, line);
+        break;
+      }
+      case 'adapt':
+        if (event.side === 1) this.say(`adapt:${event.to}`, ADAPT_LINE[event.to]);
+        break;
+      case 'tactic':
+        if (event.side === 1) this.say(`tactic:${event.tactic}`, event.tactic === 'press' ? '¡Se nos echan encima! Soltadla rápido y entrad.' : '¡Se cierran atrás! Tirad de fuera sin prisa.');
         break;
       case 'setPiece':
         if (event.kind === 'corner') this.banner('CÓRNER', 'neutral');
@@ -798,7 +877,7 @@ export class MatchSession implements Session {
         const half = event.period === m.setup.periods / 2;
         const last = event.period === m.setup.periods;
         this.banner(last ? '¡FINAL!' : half ? 'DESCANSO' : `FIN DEL ${ORDINAL[event.period]} PERIODO`, 'neutral', `${m.score[0]}–${m.score[1]}`);
-        if (!last && !this.counter && !this.manUp) this.breakTimer = 1.4;
+        if (!last && !this.lab) this.breakTimer = 1.4;
         break;
       }
       case 'phase':
@@ -813,6 +892,8 @@ export class MatchSession implements Session {
         break;
       case 'catch':
         sfx.play('splash', 0.15);
+        // Their star has it (GDD §7): somebody had better be on him.
+        if (event.by.team === 1 && event.by.player.star && m.phase === 'positional') this.playView.caption('⚠', 0xffd23f, { x: event.by.pos.x, y: event.by.pos.y - 0.5 }, 0.8);
         break;
       case 'release':
         this.lastShooterTeam = event.who.team;
@@ -905,7 +986,7 @@ export class MatchSession implements Session {
     }
     if (event.teamWarning) this.banner('AMARILLA AL EQUIPO', tone, 'Demasiadas faltas: la próxima fuerte será roja');
     // Two personal fouls: one more and he is out for the match. The coach says so (a change to think about).
-    if (ours && !event.out && event.personal === this.match.setup.rules.exclusion.faltasPersonalesMax - 1 && !this.counter && !this.manUp) {
+    if (ours && !event.out && event.personal === this.match.setup.rules.exclusion.faltasPersonalesMax - 1 && !this.lab) {
       this.coach('¡Cuidado, que lleva dos! Una más y a la calle.', who(event.by), 'Pausa › Banquillo');
     }
     // The crowd boos the referee when he sends one of ours off, and cheers the other way round.

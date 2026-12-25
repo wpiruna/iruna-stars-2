@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
-import { STYLE_LABEL } from '../../data/model';
+import { STYLE_LABEL, STYLE_NOTE } from '../../data/model';
 import { Shield } from '../components/Shield';
+import { TacticPicker } from '../components/Tactics';
 import { useApp } from '../context';
 import type { AttackScenario } from '../hud';
 import { go } from '../state';
@@ -9,6 +10,7 @@ const SCENARIOS: { id: AttackScenario; title: string; text: string }[] = [
   { id: 'completo', title: '6 contra 6', text: 'El ataque entero: boya, extremos, laterales y cierre.' },
   { id: 'entradas', title: 'Entradas', text: 'Sin boya: todo el centro libre para entrar y recibir.' },
   { id: 'boya', title: 'Juego con el boya', text: 'Cierre, laterales y boya: pasar dentro, luchar, girarse.' },
+  { id: 'defensa', title: 'Defensa 6 contra 6', text: 'Te atacan ellos: roba y tapona a tiempo, pide ayuda y elige cómo marcar al boya.' },
   { id: 'contra2x1', title: 'Contra 2x1', text: 'Dos contra uno desde el medio campo: nada y pasa a tiempo.' },
   { id: 'contra3x2', title: 'Contra 3x2', text: 'Tres contra dos: aprovecha la superioridad antes de que vuelvan.' },
   { id: 'superioridad', title: 'Superioridad 6x5', text: 'Un rival excluido: 4-2, pases rápidos y a buscar al que queda libre.' },
@@ -17,7 +19,8 @@ const SCENARIOS: { id: AttackScenario; title: string; text: string }[] = [
 
 /** Before the attack training: what to practise and against whom. */
 export function AttackSetup() {
-  const { data, actions } = useApp();
+  const { data, save, actions } = useApp();
+  const [tactic, setTactic] = useState(save.settings.tactic);
   const [scenario, setScenario] = useState<AttackScenario>('completo');
   const rivals = [...data.rivals].sort((a, b) => (a.level ?? 0) - (b.level ?? 0));
   return (
@@ -41,10 +44,21 @@ export function AttackSetup() {
           </div>
           <p class="hint">
             Pad: pasar (la flecha te dice a quién y su color, el riesgo). HABILIDAD + dirección: el compañero de esa
-            zona entra (o el boya lucha la posición). TIRO: tirar.
+            zona entra (o el boya lucha la posición). TIRO: tirar. Al defender, HABILIDAD a tiempo roba y tapona, y
+            mantenida pide ayuda.
           </p>
         </div>
         <div class="setup__rivals">
+          {(scenario === 'defensa' || scenario === 'inferioridad') && (
+            <TacticPicker
+              value={tactic}
+              onPick={(t) => {
+                actions.click();
+                setTactic(t);
+                save.setSetting('tactic', t);
+              }}
+            />
+          )}
           <h3 class="heading">Contra quién</h3>
           <div class="rival-grid">
             {rivals.map((team) => (
@@ -53,8 +67,8 @@ export function AttackSetup() {
                 <span class="rival__name">{team.name}</span>
                 <span class="rival__info">
                   Nivel {team.level} · {team.style ? STYLE_LABEL[team.style] : ''}
-                  {team.style === 'defensive' ? ' · defensa en zona' : ''}
                 </span>
+                {team.style && <span class="rival__note">{STYLE_NOTE[team.style]}</span>}
               </button>
             ))}
           </div>

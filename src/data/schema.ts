@@ -306,6 +306,18 @@ export const FormationsSchema = z.record(
 );
 export type FormationsData = z.infer<typeof FormationsSchema>;
 
+/** Prepared plays of the rivals (data/jugadas.json). */
+const playStep = z.union([
+  z.object({ pase: z.string() }).strict(),
+  z.object({ entrada: z.string() }).strict(),
+  z.object({ lucha: z.literal(true) }).strict(),
+  z.object({ tiro: z.literal(true) }).strict(),
+]);
+export const PlaysSchema = z.object({
+  jugadas: z.array(z.object({ id: z.string().min(1), nombre: z.string().min(1), busca: z.enum(['boya', 'fuera', 'entrada']), pasos: z.array(playStep).min(1) })),
+});
+export type PlaysData = z.infer<typeof PlaysSchema>;
+
 export const PHRASE_TYPES = [
   'emilio_previa',
   'emilio_tiempo_muerto',

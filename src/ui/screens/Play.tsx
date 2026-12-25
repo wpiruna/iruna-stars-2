@@ -109,9 +109,14 @@ const PAD_LABEL: Record<string, Record<InputDevice, string>> = {
   swim: { touch: '✋ Mantén: nadar · toque: pasar', keyboard: '✋ Mantén: nadar · toque: pasar', gamepad: '✋ Mantén: nadar · toque: pasar' },
   keeper: { touch: 'Toca hacia un compañero para sacar', keyboard: 'Toca una flecha para sacar', gamepad: 'Toca el stick para sacar' },
   defend: {
-    touch: '🛡 Toque: cambiar · mantén: nadar · HABILIDAD: robar · TIRO: agarrar',
-    keyboard: '🛡 Toque: cambiar · mantén: nadar · J: robar · K: agarrar',
-    gamepad: '🛡 Toque: cambiar · mantén: nadar · X/□: robar · A/✕: agarrar',
+    touch: '🛡 Toque: cambiar · HABILIDAD a tiempo: robar o taponar · mantenida: ayuda · TIRO: agarrar',
+    keyboard: '🛡 Toque: cambiar · J a tiempo: robar o taponar · mantenida: ayuda · K: agarrar',
+    gamepad: '🛡 Toque: cambiar · X/□ a tiempo: robar o taponar · mantenido: ayuda · A/✕: agarrar',
+  },
+  marker: {
+    touch: '🛡 SU BOYA · mantén → por delante · ← por detrás · ↑ ↓ de lado',
+    keyboard: '🛡 SU BOYA · mantén → por delante · ← por detrás · ↑ ↓ de lado',
+    gamepad: '🛡 SU BOYA · mantén → por delante · ← por detrás · ↑ ↓ de lado',
   },
   aim: {
     touch: '↑ ↓ palo · → bote · ← vaselina · desliza a HABILIDAD: amago',
@@ -135,6 +140,9 @@ const PAD_LABEL: Record<string, Record<InputDevice, string>> = {
     gamepad: '¡PENALTI! Stick ← o → para estirarte cuando tire',
   },
 };
+
+/** The moment to press, for whoever is not looking at the button. */
+const NOW_LABEL: Record<InputDevice, string> = { touch: '¡AHORA! HABILIDAD', keyboard: '¡AHORA! J', gamepad: '¡AHORA! X/□' };
 
 const clockText = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 const PERIOD = ['', '1º', '2º', '3º', '4º', '5º', '6º'];
@@ -228,7 +236,7 @@ function ChangesBoard() {
 
 /** Television scoreboard and what the pad does right now (GDD §4 and §16). */
 function MatchHud() {
-  const { match, device, replay, goal, changes, tutorial } = useStore(hud);
+  const { match, device, replay, goal, changes, tutorial, now } = useStore(hud);
   if (!match || tutorial) return null;
   if (replay) {
     return (
@@ -268,7 +276,11 @@ function MatchHud() {
           {match.manUp.ours ? 'SUPERIORIDAD' : 'INFERIORIDAD'} <b>{match.manUp.count}</b> · {match.manUp.seconds}
         </div>
       )}
-      {label && match.padMode !== 'none' && <div class={`pad-mode pad-mode--${match.padMode}`}>{label}</div>}
+      {now ? (
+        <div class="pad-mode pad-mode--now">{NOW_LABEL[device]}</div>
+      ) : (
+        label && match.padMode !== 'none' && <div class={`pad-mode pad-mode--${match.padMode}`}>{label}</div>
+      )}
       {match.pendingChanges > 0 && !changes && (
         <div class="changes-pending">
           ⇄ {match.pendingChanges === 1 ? '1 cambio' : `${match.pendingChanges} cambios`} <span>en la próxima parada</span>
@@ -291,13 +303,13 @@ const MAN_UP_HINT: Record<InputDevice, string> = {
 };
 
 const DEFEND_HINT: Record<InputDevice, string> = {
-  touch: 'Toque: cambiar de defensor · HABILIDAD: robar o tapar · TIRO: agarrar (¡cuidado con el árbitro!)',
-  keyboard: 'Flechas: cambiar de defensor · J: robar o tapar · K: agarrar (¡cuidado con el árbitro!)',
-  gamepad: 'Stick: cambiar de defensor · X/□: robar o tapar · A/✕: agarrar (¡cuidado con el árbitro!)',
+  touch: 'Toque: cambiar · HABILIDAD a tiempo: robar o taponar; mantenida: ayuda · TIRO: agarrar (¡ojo al árbitro!)',
+  keyboard: 'Flechas: cambiar · J a tiempo: robar o taponar; mantenida: ayuda · K: agarrar (¡ojo al árbitro!)',
+  gamepad: 'Stick: cambiar · X/□ a tiempo: robar o taponar; mantenido: ayuda · A/✕: agarrar (¡ojo al árbitro!)',
 };
 
 /** Moments in which the training line says what the controls do right then. */
-const MOMENTS = new Set(['aim', 'centre', 'push']);
+const MOMENTS = new Set(['aim', 'centre', 'push', 'marker']);
 
 /** Attack training strip: shot clock, score of the session and a one-line reminder of the controls. */
 function AttackHud() {

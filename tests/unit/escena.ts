@@ -1,14 +1,16 @@
 /** Helpers to build attack scenes for the tests: players, swimmers and whole drills. */
 import formationsJson from '../../data/formaciones.json';
+import playsJson from '../../data/jugadas.json';
 import rulesJson from '../../data/reglas.json';
 import tuning from '../../data/tuning.json';
 import { Rng } from '../../src/core/rng';
 import type { Player, Position, Stats, Team } from '../../src/data/model';
-import { FormationsSchema, RulesSchema } from '../../src/data/schema';
+import { FormationsSchema, PlaysSchema, RulesSchema } from '../../src/data/schema';
 import { AttackDrill } from '../../src/sim/attack/drill';
 import type { PadState } from '../../src/sim/attack/control';
 import type { DefenseStyle, Slot, Swimmer, TeamSide } from '../../src/sim/attack/types';
 import { fieldFromRules } from '../../src/sim/field';
+import type { Tactic } from '../../src/sim/match/defence';
 import { Match } from '../../src/sim/match/match';
 import { flatLens } from '../../src/sim/view';
 import type { RefereeProfile } from '../../src/sim/referee/referee';
@@ -18,6 +20,7 @@ export const field = fieldFromRules(rules);
 /** A neutral, very consistent referee. */
 export const NEUTRAL_REFEREE: RefereeProfile = { contactTolerance: 5, exclusionTendency: 5, cardTendency: 5, bias: 0, consistency: 9 };
 export const formations = FormationsSchema.parse(formationsJson);
+export const plays = PlaysSchema.parse(playsJson);
 export const T = tuning.ataque;
 export const TILT = 0.82;
 export const LENS = flatLens(TILT);
@@ -173,6 +176,8 @@ export interface MatchOptions {
   difficulty?: 'facil' | 'normal' | 'dificil';
   referee?: Partial<RefereeProfile>;
   manUp?: 'attack' | 'defend';
+  defend?: { sure?: boolean };
+  tactic?: Tactic;
 }
 
 export function makeMatch(options: MatchOptions = {}): Match {
@@ -188,7 +193,7 @@ export function makeMatch(options: MatchOptions = {}): Match {
     field,
     formations,
     sides: [
-      { ...pick(home), human: options.human ?? false },
+      { ...pick(home), human: options.human ?? false, ...(options.tactic ? { tactic: options.tactic } : {}) },
       { ...pick(away), human: false },
     ],
     periods: options.periods ?? 4,
@@ -209,6 +214,8 @@ export function makeMatch(options: MatchOptions = {}): Match {
     refereeTuning: tuning.arbitro,
     penalty: tuning.penalti,
     ...(options.manUp ? { manUp: options.manUp } : {}),
+    ...(options.defend ? { defend: options.defend } : {}),
+    plays,
   });
 }
 

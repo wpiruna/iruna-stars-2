@@ -4,6 +4,7 @@
  * broken and never stops the game.
  */
 import { z } from 'zod';
+import { TACTICS } from '../sim/match/defence';
 
 const KEY = 'wis2:save';
 export const SAVE_VERSION = 1;
@@ -26,6 +27,8 @@ const SettingsSchema = z.object({
   difficulty: z.enum(['facil', 'normal', 'dificil']).default('normal'),
   /** Our cap (GDD §3.2): white with blue numbers or blue with white ones; the rival wears the other. */
   cap: z.enum(['white', 'blue']).default('white'),
+  /** How we defend (GDD-II §4), the last one chosen. */
+  tactic: z.enum(TACTICS).default('balanced'),
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 

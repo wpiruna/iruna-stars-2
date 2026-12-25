@@ -209,6 +209,15 @@ export const STYLE_LABEL: Record<Style, string> = {
   physical: 'Físico',
   stars: 'Estrellas',
 };
+/** What each kind of rival is like in the water (E4), for the friendly's list. */
+export const STYLE_NOTE: Record<Style, string> = {
+  balanced: 'Un poco de todo',
+  defensive: 'Zona: cierran al boya, dejan tirar de fuera',
+  fast: 'Corren y entran sin parar',
+  shooters: 'Tiran de fuera a la mínima',
+  physical: 'Presionan y viven del boya',
+  stars: 'Todo pasa por su mejor lanzador',
+};
 export const STAT_LABEL: Record<keyof Stats | keyof KeeperStats, string> = {
   speed: 'Velocidad',
   stamina: 'Resistencia',

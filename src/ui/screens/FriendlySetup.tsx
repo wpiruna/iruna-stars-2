@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { STYLE_LABEL } from '../../data/model';
+import { STYLE_LABEL, STYLE_NOTE } from '../../data/model';
 import { Shield } from '../components/Shield';
 import { useApp } from '../context';
 import { go, ui } from '../state';
@@ -55,6 +55,7 @@ export function FriendlySetup() {
               <span class="rival__info">
                 Nivel {team.level} · {team.style ? STYLE_LABEL[team.style] : ''}
               </span>
+              {team.style && <span class="rival__note">{STYLE_NOTE[team.style]}</span>}
             </button>
           ))}
         </div>

@@ -91,6 +91,11 @@ export class TouchControls implements TouchLike {
     for (const control of ['pad', 'shot', 'skill']) this.root.classList.toggle(`controls--cue-${control}`, controls.includes(control));
   }
 
+  /** HABILIDAD right now would be in time (to steal, to block): it flashes. */
+  now(on: boolean): void {
+    this.root.classList.toggle('controls--now', on);
+  }
+
   /** Releases everything, e.g. when the game is paused with a finger still down. */
   release(): void {
     this.padPointer = null;

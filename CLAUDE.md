@@ -7,8 +7,8 @@ Léelos antes de tocar jugabilidad.
 
 Se trabaja por fases (GDD-II §2). Cada fase termina jugable, publicada y con su lista de pruebas en
 `docs/PRUEBAS/En.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
-Fase actual: **E3 (atacar: amagos, tiros y boya)**, en curso. E2 aprobada el 24-12-2026 (a falta de los rasgos de cada uno, que
-Julián marcará más adelante); E1, el mismo día («va fluido y está bien»). E0 (las tres muestras)
+Fase actual: **E4 (defender, rivales y tácticas)**, en curso. E3 aprobada el 25-12-2026 (y los rasgos de los 19 y de Emilio, puestos);
+E2 y E1, el 24-12-2026 («va fluido y está bien»). E0 (las tres muestras)
 aprobada el 23-12-2026: Julián eligió el aspecto **cómic** y lee bien los números.
 
 Publicado en <https://wpiruna.github.io/iruna-stars-2/> desde el repositorio público `wpiruna/iruna-stars-2`.
@@ -28,6 +28,8 @@ En el ordenador de Julián no hay `npm`: `node --run <guion>` hace lo mismo (Nod
 | `node --run test` | Vitest (minuto y medio). |
 | `node --run sim -- partidos=60` | Partidos IA contra IA sin pantalla: comprueba que terminan y da el equilibrio (goles, tiros, pérdidas, tiempo por fase, faltas, exclusiones, penaltis, tarjetas y cifras por árbitro; `arbitro=<id>` fija uno; `nuestro=1` juega nuestro equipo contra cada rival). |
 | `node_modules/.bin/tsx tools/sim/ataque.ts 400 boya` | Cuánto vale cada forma de atacar para quien juega (gol, tapón, pérdida), con un guion que hace siempre lo mismo; el segundo dato filtra por nombre. |
+| `node_modules/.bin/tsx tools/sim/defensa.ts 300 formas` | Lo mismo para quien defiende (robar a tiempo, machacar, ayuda, por delante…); `estilos` y `tacticas` comparan rivales y tácticas. |
+| `node_modules/.bin/tsx tools/sim/caracter.ts 12 estilos` | Partidos enteros entre equipos iguales y de distinto estilo (o `tacticas`): ninguno debe ser mejor que los demás. |
 | `node --run typecheck` | `tsc --noEmit`. |
 | `node --run build` | datos → tipos → web (`dist/`) → HTML único (`dist/waterpolo.html`) → control de peso. |
 | `node --run preview` | Sirve `dist/` en `http://localhost:4173/iruna-stars-2/`. |
@@ -61,7 +63,7 @@ el II, la buena es esta.
 ```
 docs/GDD.md  GDD-II.md  diseño (no se edita sin consultar)     docs/PRUEBAS/   pruebas manuales por fase (E1…; F0–F5 son del I)
 datos/plantilla.ods    la hoja de Julián (.ods o .xlsx)        assets/         sus imágenes originales
-data/reglas.json  formaciones.json  tuning.json  gente.json  provisional/  textos/   archivos del proyecto (gente: cómo son Miriam y Emilio)
+data/reglas.json  formaciones.json  jugadas.json  tuning.json  gente.json  provisional/  textos/   archivos del proyecto (gente: cómo son Miriam y Emilio)
 data/generado/rivales/ plantillas de rivales, congeladas y versionadas
 data/*.json, data/generado/{club,estado,reglas.ajustes}.json, data/generado/img/   GENERADOS, fuera de git
 tools/datos/           conversor: leer-hoja → convertir → fusionar → informe (pipeline.ts los encadena)
@@ -75,7 +77,9 @@ src/sim/field.ts        geometría y coordenadas (x a lo largo, y hacia la grada
 src/sim/view.ts         ViewLens: cómo se ve la piscina en pantalla (del pad a la piscina y al revés); flatLens sin cámara
 src/sim/shooting/ duel/ attack/ match/ rules/ referee/    la simulación, la del I más lo de la E3:
   attack/fakes.ts        amagos: quién pica y cómo se gastan (puro)   attack/styles.ts  qué tiro sale según quién y desde dónde (puro)
-  match/centre.ts        duelo del boya por lados: empujar, girar, aguantar (`CentreDuel`)
+  match/centre.ts        duelo del boya por lados: empujar, girar, aguantar, y cómo le marcan (`CentreDuel`, `Stance`)
+  match/defence.ts       tácticas → plan de defensa, y lo que aprende de lo que se repite (`planFor`, `Scout`; puro)
+  match/plays.ts         jugadas preparadas de los rivales: cuál se canta y qué paso toca (puro); `brain.ts` las ejecuta
   attack/drill.ts        el entrenamiento: una fachada del partido con `MatchSetup.training` (sin árbitro, una y otra vez)
 src/input/             mando virtual (teclado, mando, táctil) y reconocedor de gestos
 src/render/camera.ts    cámara con perspectiva real (28°): en la grada (28 m) o detrás del lanzador (`yaw` ±90°, 15 m); implementa
@@ -195,10 +199,26 @@ src/persist/  src/ui/ (Preact)  src/debug/
 - La IA también amaga, tira de primeras, manda a su boya a por el sitio y le hace aguantar (`partido.ia`: `amago`, `primeras`, `lucha`,
   `aguantar`, `boya`). Para que se marque más o menos lo mismo, `umbralTiro` pasó de 0,23 a 0,265. Medido con 106 partidos (y los mismos
   cruces en el I): 3,7 goles por equipo (3,4 en el I), 2,4 exclusiones, 33 % de gol en superioridad, 79 % de posesiones al estático, gana
-  el de más nivel el 79 %. Los rivales aún usan poco a su boya: es cosa de la E4 (rivales con carácter).
+  el de más nivel el 79 %. Con la E4, 120 partidos dan lo mismo: 3,6 goles, 2,3 exclusiones, 78 % al estático y 82 %.
 - El entrenamiento es el partido con `training`: lo nuevo se programa una sola vez, en `Match`.
 - Pasar a un compañero que entra: el ángulo cuenta al mejor de los dos, donde está o adonde va (`choosePass`). Antes, apuntarle a él
   se la daba al extremo.
+
+## Defensa, tácticas y rivales (E4)
+
+- `Match.defenceNow` atiende HABILIDAD en el instante de pulsar (acelerón, salto, robo con el balón a la vista); si no
+  había nada que hacer a tiempo, soltarla es `skillTap` (robo a destiempo o leer el pase) y mantenerla `helpStart`…`helpEnd`
+  (`aviso.mantener`). Los rivales enseñan el pase (`windup`) **solo si defiende una persona**: IA contra IA no cambia.
+- `DefencePlan` (`planFor`) es lo único que lee el partido de una táctica; la **equilibrada es exactamente la defensa de antes** (hay test). El
+  equipo de una persona no se adapta solo; el de la IA sí (`Scout`, con tope) y al final cambia de táctica (`momento`).
+- Boya tapado por delante (`post` ≤ `pase.globo.desde`): el pase es un globo (`lob`) para los dos equipos; si llega, `CentreDuel.alone()`.
+- Cuánto vale defender (`tools/sim/defensa.ts`, mismas barras, % de ataques montados del rival que acaban en gol): no hacer nada 28,
+  machacar HABILIDAD 38, robar a tiempo 20, robar y taponar a tiempo 18, taponar a tiempo 25, ayuda siempre 23, saltar nada más verle 32; contra
+  un físico, nada 36, por delante 22 y por detrás 24. Si se toca algo, que machacar siga siendo lo peor y a tiempo lo mejor.
+- Laboratorio `MatchSetup.defend` (Entrenamiento → Defensa 6 contra 6, y lecciones 8 y 9). Con `sure` (lección 8) lo hecho a tiempo sale
+  siempre.
+- Nunca menos de `faltas.minimoEnAgua` (4) en el agua: agarrando sin parar se podía dejar al equipo sin nadie y el partido se rompía
+  (venía de la F4; lo sacó la prueba de aguante con mandos al azar).
 
 ## Decisiones heredadas del I
 
@@ -339,7 +359,7 @@ Siguen vigentes salvo lo que diga el apartado anterior. «F1…F7» son las fase
   el mismo emparejamiento). Miriam avisa de la 2.ª falta personal de uno de los nuestros (texto fijo en `app/match.ts`:
   no hay tipo de frase en la hoja para eso) y su bocadillo dice «Pausa › Banquillo».
 - «Aprende a jugar» (pedido por Julián el 23-11-2026: a los compañeros les costaba saber pasar, nadar o tirar a bote):
-  botón amarillo arriba de Extras en el menú. Ocho lecciones (la 7, amagos y de primeras, es de la E3) jugadas en el agua con la simulación de verdad (el
+  botón amarillo arriba de Extras en el menú. Nueve lecciones (la 7 es de la E3; la 8 y la 9, de la E4) jugadas en el agua con la simulación de verdad (el
   entrenamiento de ataque o los laboratorios de contra y de inferioridad, contra el rival de nivel más bajo y con
   `tutorial.margenCamara` de hueco arriba para la tarjeta). Cada reto cuenta lo que pasa de verdad (eventos → «hechos»
   en `src/app/lessons.ts`), Miriam explica los intentos que no valen, y en el móvil se iluminan los controles del reto.

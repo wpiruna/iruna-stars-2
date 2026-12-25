@@ -56,6 +56,7 @@ export class Backdrop {
     this.match = new Match({
       field,
       formations: data.formations,
+      plays: data.plays,
       sides: [this.side(data.ourTeam), this.side(rival)],
       rules: data.rules,
       referee: { contactTolerance: 6, exclusionTendency: 4, cardTendency: 4, bias: 0, consistency: 8 },

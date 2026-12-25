@@ -79,11 +79,12 @@ export function riskColor(risk: number, t: PassTuning): RiskColor {
   return risk < t.colores.verde ? 'green' : risk < t.colores.ambar ? 'amber' : 'red';
 }
 
-const TYPE_KEY: Record<PassType, 'seco' | 'mojado' | 'adelantado' | 'largo'> = {
+const TYPE_KEY: Record<PassType, 'seco' | 'mojado' | 'adelantado' | 'largo' | 'globo'> = {
   dry: 'seco',
   wet: 'mojado',
   lead: 'adelantado',
   long: 'largo',
+  lob: 'globo',
 };
 
 /**
@@ -120,7 +121,8 @@ export function fronting(receiver: Vec2, defender: Vec2, ball: Vec2): number {
 export function passTypeFor(world: PassWorld, receiver: Swimmer, t: PassTuning): PassType {
   if (world.drives.has(receiver)) return 'lead';
   if (dist(world.from, receiver.pos) > t.distanciaLargo) return 'long';
-  if (receiver === world.boya) return 'wet';
+  // Fronted, the ball to the centre goes over his man and falls on the goal side.
+  if (receiver === world.boya) return world.post <= t.globo.desde ? 'lob' : 'wet';
   const near = nearestDefender(world, receiver.pos);
   if (near) {
     const front = fronting(receiver.pos, near.defender.pos, world.from);
@@ -172,6 +174,10 @@ export function receivePoint(world: PassWorld, receiver: Swimmer, type: PassType
       return point;
     }
   }
+  if (type === 'lob') {
+    const inwards = dir(r, { x: world.goal.x, y: world.goal.y });
+    return { x: r.x + inwards.x * t.globo.detras, y: r.y + inwards.y * t.globo.detras };
+  }
   if (type === 'wet') {
     // Into the water on the side away from the defender.
     const near = nearestDefender(world, r);
@@ -203,6 +209,8 @@ export function passRisk(
   defenders: readonly Swimmer[],
   t: PassTuning,
   reactionExtra = 0,
+  /** Over the defender who fronts the centre: his only chance is to turn round in time. */
+  lob = false,
 ): { total: number; shares: RiskShare[] } {
   const d = t.defensor;
   const total = Math.max(0.01, dist(from, to)) / speed;
@@ -241,6 +249,10 @@ export function passRisk(
         bestS = s;
       }
     }
+    if (lob && !keeper && defender.mark === receiver) {
+      best = lerp(t.globo.disputa.min, t.globo.disputa.max, barFactor(bar));
+      bestS = 1;
+    }
     best = Math.min(0.95, best);
     if (best >= 0.01) {
       shares.push({ defender, risk: best, s: bestS });
@@ -259,7 +271,7 @@ export function evaluatePass(world: PassWorld, receiver: Swimmer, t: PassTuning)
   const endZ = type === 'dry' || type === 'long' ? t.alturaRecepcion : 0.05;
   const arc = t.arco[TYPE_KEY[type]];
   const cutters = world.keeper ? [...world.defenders, world.keeper] : world.defenders;
-  const { total, shares } = passRisk(world.holder, world.from, point, endZ, arc, speed, receiver, cutters, t, world.reactionExtra ?? 0);
+  const { total, shares } = passRisk(world.holder, world.from, point, endZ, arc, speed, receiver, cutters, t, world.reactionExtra ?? 0, type === 'lob');
   const near = nearestDefender(world, point);
   const free = near ? clamp((near.distance - 0.6) / 1.4, 0, 1) : 1;
   const drive = world.drives.get(receiver);

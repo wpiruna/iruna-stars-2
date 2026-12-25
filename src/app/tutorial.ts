@@ -53,6 +53,8 @@ export class TutorialSession implements Session {
   private freeCatcher: Swimmer | null = null;
   /** Ours who has just faked and still has his arm up. */
   private faker: Swimmer | null = null;
+  /** The player's defender has gone up at the shot that is coming. */
+  private jumped = false;
   private lastShot: { mode: ShotMode; free: boolean } | null = null;
   private swimmer: Swimmer | null = null;
   private swimFrom: Vec2 = { x: 0, y: 0 };
@@ -94,7 +96,7 @@ export class TutorialSession implements Session {
         rival,
         sim.kind === 'counter'
           ? { counter: { attackers: sim.attackers, defenders: sim.defenders }, observer, headroom: data.tuning.tutorial.margenCamara }
-          : { manUp: 'defend', observer, headroom: data.tuning.tutorial.margenCamara },
+          : { defend: { sure: sim.sure }, tactic: 'balanced', observer, headroom: data.tuning.tutorial.margenCamara },
       );
       this.inner = session;
       this.source = { kind: 'match', match: session.match };
@@ -324,9 +326,29 @@ export class TutorialSession implements Session {
         if (event.manual) this.fact({ kind: 'switch' });
         break;
       case 'stealTry':
+        this.fact({ kind: 'steal', won: event.won, onTime: event.onTime });
+        break;
       case 'anticipate':
+        this.fact({ kind: 'read' });
+        break;
+      case 'block':
+        // Only the ones he goes up for: an arm that happened to be there teaches nothing.
+        if (event.by.team === 0 && this.jumped) this.fact({ kind: 'block' });
+        break;
       case 'blockTry':
-        if (event.by.team === 0) this.fact({ kind: 'defend' });
+        this.jumped = true;
+        break;
+      case 'jumpedEarly':
+        this.fact({ kind: 'jumpedEarly' });
+        break;
+      case 'chargeStart':
+        this.jumped = false;
+        break;
+      case 'help':
+        if (event.called) this.fact({ kind: 'help' });
+        break;
+      case 'stance':
+        this.fact({ kind: 'stance', stance: event.stance === 'front' || event.stance === 'behind' ? event.stance : 'side' });
         break;
       case 'contact':
         if (event.by.team === 0) this.fact({ kind: 'contact' });

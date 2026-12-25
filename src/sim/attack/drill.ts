@@ -32,6 +32,8 @@ export interface AttackSetup {
   marking: ReadonlyMap<Player, Slot>;
   keeper: Player;
   defenseStyle: DefenseStyle;
+  /** The kind of rival, if it is a real one: they defend the way they do in a match. */
+  style?: Team['style'];
   /** Scoreboard seconds of the first and second possession, and how fast that clock runs. */
   possession: { first: number; second: number; clockSpeed: number };
   tuning: AttackTuning;
@@ -69,7 +71,7 @@ export class AttackDrill {
       sides: [
         // Our keeper does not come to this training: any will do.
         { team: team('nosotros', ours), field: ours, keeper: setup.keeper, human: true },
-        { team: team('defensa', theirs, setup.defenseStyle === 'zone' ? 'defensive' : 'balanced'), field: theirs, keeper: setup.keeper, human: false },
+        { team: team('defensa', theirs, setup.style ?? (setup.defenseStyle === 'zone' ? 'defensive' : 'balanced')), field: theirs, keeper: setup.keeper, human: false },
       ],
       periods: 1,
       periodSeconds: 3600,

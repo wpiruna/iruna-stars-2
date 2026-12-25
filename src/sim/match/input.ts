@@ -22,7 +22,11 @@ export type MatchIntent =
   | { type: 'swim'; x: number; y: number }
   | { type: 'swimStop' }
   | { type: 'tap'; x: number; y: number }
+  /** Defending: a press, and then either let go at once (`skillTap`) or held (`helpStart` … `helpEnd`). */
+  | { type: 'skillDown' }
   | { type: 'skillTap' }
+  | { type: 'helpStart' }
+  | { type: 'helpEnd' }
   | { type: 'skillPress' }
   | { type: 'push'; x: number; y: number }
   | { type: 'contactStart' }
@@ -38,11 +42,14 @@ export class MatchInput {
   private skillDownAt = 0;
   private skillMoved = false;
   private swimming = false;
+  private helping = false;
   private now = 0;
 
   constructor(
     private readonly t: AttackTuning['control'],
     tapMs: number,
+    /** Milliseconds of HABILIDAD held in defence that call for help. */
+    private readonly helpMs = 260,
   ) {
     this.attack = new AttackInput(t);
     this.gestures = new PadGestures(tapMs, t.zonaMuerta);
@@ -56,6 +63,11 @@ export class MatchInput {
     return this.context;
   }
 
+  /** The press of HABILIDAD has already done something: letting go, or holding on, does nothing more. */
+  consumeSkill(): void {
+    this.skillMoved = true;
+  }
+
   update(pad: PadState, context: ControlContext, dtMs: number): MatchIntent[] {
     this.now += dtMs;
     const out: MatchIntent[] = [];
@@ -64,7 +76,8 @@ export class MatchInput {
 
     if (context !== this.context) {
       if (this.swimming) out.push({ type: 'swimStop' });
-      this.swimming = false;
+      if (this.helping) out.push({ type: 'helpEnd' });
+      this.swimming = this.helping = false;
       this.attack.reset(pad.shot, pad.skill);
       this.gestures.cancel();
       this.latched = active;
@@ -123,7 +136,22 @@ export class MatchInput {
         }
         break;
       case 'defend':
-        if (skillDown) out.push({ type: 'skillTap' });
+        // A press may be a steal or a block in time: the match looks at it right away. If it was not,
+        // letting go soon is the usual action and holding it calls a team-mate to help.
+        if (skillDown) {
+          this.skillDownAt = this.now;
+          this.skillMoved = false;
+          out.push({ type: 'skillDown' });
+        }
+        if (pad.skill && !this.skillMoved && !this.helping && this.now - this.skillDownAt >= this.helpMs) {
+          this.helping = true;
+          out.push({ type: 'helpStart' });
+        }
+        if (skillUp) {
+          if (this.helping) out.push({ type: 'helpEnd' });
+          else if (!this.skillMoved) out.push({ type: 'skillTap' });
+          this.helping = false;
+        }
         if (shotDown) out.push({ type: 'contactStart' });
         if (shotUp) out.push({ type: 'contactEnd' });
         this.readPad(pad, active, dtMs, out, true);

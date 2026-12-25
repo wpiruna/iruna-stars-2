@@ -16,7 +16,7 @@ interface Mode {
 const MODES: Mode[] = [
   { title: 'Copa de Euskal Herria', text: 'Cuartos, semifinal y final. Si pierdes, a casa.', phase: 'Fase E5' },
   { title: 'Amistoso', text: 'Un partido entero contra el rival que elijas.', open: () => go('friendlySetup') },
-  { title: 'Entrenamiento del jueves', text: 'Ataque, contras, superioridad e inferioridad contra una defensa de verdad.', open: () => go('attackSetup') },
+  { title: 'Entrenamiento del jueves', text: 'Ataque, defensa, contras, superioridad e inferioridad contra un rival de verdad.', open: () => go('attackSetup') },
   { title: 'Tanda de penaltis', text: 'Cinco lanzamientos por equipo y muerte súbita.', open: () => go('shootoutSetup') },
 ];
 
@@ -104,7 +104,7 @@ export function Menu() {
       </div>
 
       <footer class="menu__footer" onClick={onBuildTap}>
-        Fase E3 · Amagos, tiros y boya · versión {__BUILD_ID__}
+        Fase E4 · Defensa, rivales y tácticas · versión {__BUILD_ID__}
       </footer>
     </section>
   );

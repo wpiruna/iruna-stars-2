@@ -8,6 +8,7 @@ import { autoSquad, resolveSquad, squadProblems, type SavedSquad } from '../../a
 import { imageUrl, playerPlaceholder } from '../../data/images';
 import { KEEPER_STAT_ORDER, POSITION_LABEL, STAT_LABEL, STAT_ORDER, TRAIT_LABEL, type Player } from '../../data/model';
 import { Shield } from '../components/Shield';
+import { TacticPicker } from '../components/Tactics';
 import { useApp } from '../context';
 import { go, ui } from '../state';
 import { useStore } from '../store';
@@ -95,6 +96,7 @@ export function SquadSetup() {
     return { starters: resolved.field.map((p) => p.id), keeper: resolved.keeper.id, bench: resolved.bench.map((p) => p.id) };
   });
   const [cap, setCap] = useState(save.settings.cap);
+  const [tactic, setTactic] = useState(save.settings.tactic);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const rival = data.rivals.find((t) => t.id === friendly?.rivalId);
   if (!friendly || !rival) {
@@ -119,6 +121,7 @@ export function SquadSetup() {
     save.update((draft) => {
       draft.squad = squad;
       draft.settings.cap = cap;
+      draft.settings.tactic = tactic;
     });
     actions.startMatch(friendly.rivalId, friendly.refereeId);
   };
@@ -199,6 +202,15 @@ export function SquadSetup() {
             </div>
           ) : (
             <p class="hint squad__help">Toca un cromo para ver sus barras y decidir si es titular, suplente o se queda fuera.</p>
+          )}
+          {!selected && (
+            <TacticPicker
+              value={tactic}
+              onPick={(t) => {
+                actions.click();
+                setTactic(t);
+              }}
+            />
           )}
           <div class="squad__caps">
             <span>Gorro</span>

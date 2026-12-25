@@ -108,10 +108,15 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   // Paused: the water and the crowd drop to a whisper.
   let wasPaused = false;
   let cue = '';
+  let now = false;
   hud.subscribe(() => {
     const paused = hud.get().paused;
     if (paused !== wasPaused) sfx.duckAmbience(paused);
     wasPaused = paused;
+    if (hud.get().now !== now) {
+      now = hud.get().now;
+      touch.now(now);
+    }
     // «Aprende a jugar»: the touch controls of the challenge light up.
     const controls = hud.get().tutorial?.cue ?? [];
     if (controls.join() !== cue) {
@@ -148,6 +153,10 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
       if (!rival) return;
       const manUp = request.scenario === 'superioridad' ? 'attack' : 'defend';
       session = new MatchSession({ renderer, data, save, controller, sfx, onFinished: () => go('menu') }, rival, { manUp });
+    } else if (request.kind === 'attack' && request.scenario === 'defensa') {
+      const rival = data.rivals.find((team) => team.id === request.rivalId) ?? data.rivals[0];
+      if (!rival) return;
+      session = new MatchSession({ renderer, data, save, controller, sfx, onFinished: () => go('menu') }, rival, { defend: {} });
     } else if (request.kind === 'attack') {
       const rival = data.rivals.find((team) => team.id === request.rivalId) ?? data.rivals[0];
       if (!rival) return;
@@ -260,6 +269,9 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     benchAuto() {
       session?.benchAuto?.();
     },
+    benchTactic(tactic) {
+      session?.benchTactic?.(tactic);
+    },
     callTimeout() {
       session?.callTimeout?.();
     },
@@ -320,7 +332,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     startSession({
       kind: 'attack',
       rivalId: debugParam('rival') ?? data.rivals[0]?.id ?? '',
-      scenario: (['entradas', 'boya', 'contra2x1', 'contra3x2', 'superioridad', 'inferioridad'] as const).find((s) => s === scenario) ?? 'completo',
+      scenario: (['entradas', 'boya', 'contra2x1', 'contra3x2', 'superioridad', 'inferioridad', 'defensa'] as const).find((s) => s === scenario) ?? 'completo',
     });
   }
   else if (requested === 'partido') startSession({ kind: 'match', rivalId: debugParam('rival') ?? data.rivals[0]?.id ?? '', refereeId: debugParam('arbitro') ?? null });

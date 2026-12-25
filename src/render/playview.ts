@@ -14,6 +14,7 @@ import { riskColor, type PassChoice } from '../sim/attack/passing';
 import type { AttackEvent, AttackTuning, BallState, Charging, Selection, Swimmer, TeamSide } from '../sim/attack/types';
 import type { Field, Goal } from '../sim/field';
 import type { DuelView } from '../sim/match/centre';
+import type { DefenceView, MatchEvent } from '../sim/match/types';
 import { optimalZone, type ShotTuning } from '../sim/shooting/model';
 import { Animator, REACH_TIME, type AnimInput } from './anim';
 import { ArenaView } from './arena';
@@ -86,6 +87,8 @@ export interface ViewSource {
   readonly tell?: number | null;
   /** The duel of the centre and whoever marks him, in a set attack. */
   readonly centreDuel?: DuelView | null;
+  /** What there is to see when we defend: the ball shown, who has gone to help, who is alone. */
+  readonly defence?: DefenceView;
   /** The goal a team attacks. */
   goalOf(team: TeamSide): Goal;
 }
@@ -323,6 +326,7 @@ export class PlayView {
   onEvent(event: AttackEvent | { type: string }): void {
     // In a replay the deck goes on with its own.
     if (!this.replaying) this.deck?.onEvent(event);
+    this.onDefence(event as MatchEvent);
     if (isFoul(event)) this.actors.get(event.by)?.anim.react('protest', 1.3);
     if (!isAttackEvent(event)) return;
     switch (event.type) {
@@ -349,7 +353,7 @@ export class PlayView {
         this.water.puff(event.driver.pos.x, event.driver.pos.y, 0.45, 0.8);
         break;
       case 'driveFree':
-        this.label('¡LIBRE!', 0xffd23f, event.driver, event.driver.pos, 3, true);
+        this.label('¡LIBRE!', event.driver.team === 0 ? 0xffd23f : 0xff8b8b, event.driver, event.driver.pos, 3, true);
         break;
       case 'driveEnd':
         this.dropLabel(event.driver);
@@ -389,14 +393,14 @@ export class PlayView {
         this.water.splash(event.who.pos.x, event.who.pos.y, 0.4);
         break;
       case 'steal':
-        this.label('¡ROBO!', 0xff8b8b, null, event.by.pos, 1.2);
+        this.label('¡ROBO!', event.by.team === 0 ? 0xffd23f : 0xff8b8b, null, event.by.pos, 1.2);
         this.water.splash(event.from.pos.x, event.from.pos.y, 0.5);
         break;
       case 'intercept':
-        this.label('¡CORTADO!', 0xff8b8b, null, event.by.pos, 1.2);
+        this.label('¡CORTADO!', event.by.team === 0 ? 0xffd23f : 0xff8b8b, null, event.by.pos, 1.2);
         break;
       case 'block':
-        this.label('¡TAPÓN!', 0xff8b8b, null, event.by.pos, 1);
+        this.label('¡TAPÓN!', event.by.team === 0 ? 0xffd23f : 0xff8b8b, null, event.by.pos, 1);
         this.water.splash(event.by.pos.x, event.by.pos.y, 0.7, 0.7);
         this.camera.shake(5);
         break;
@@ -455,6 +459,38 @@ export class PlayView {
           this.water.splash(at.x, at.y, 0.75, 0.4);
           this.water.shout('zas', goal.x - goal.facing * 1.2, at.y - 1.2, 2.2, 150, 0.7);
         }
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** Captions of a set defence (GDD-II §4): in time or too soon, how the centre is marked, who has been left alone. */
+  private onDefence(event: MatchEvent): void {
+    const ours = 0xffd23f;
+    const bad = 0xff8b8b;
+    switch (event.type) {
+      case 'stealTry':
+        if (!event.won) this.label(event.onTime ? '¡CASI!' : '¡TE PRECIPITAS!', event.onTime ? 0x7fd3ff : bad, null, event.by.pos, 0.9);
+        this.water.splash(event.by.pos.x, event.by.pos.y, 0.4);
+        break;
+      case 'jumpedEarly':
+        this.label('¡ANTES DE TIEMPO!', bad, null, event.by.pos, 0.9);
+        break;
+      case 'blockTry':
+        this.water.splash(event.by.pos.x, event.by.pos.y, 0.45);
+        break;
+      case 'stance':
+        this.label(event.stance === 'front' ? 'POR DELANTE' : event.stance === 'behind' ? 'POR DETRÁS' : 'DE LADO', 0x7fd3ff, null, event.by.pos, 1);
+        break;
+      case 'help':
+        if (event.called) this.label('¡AYUDA!', 0x7fd3ff, null, event.helper.pos, 0.8);
+        // Ours or theirs, whoever is left alone is what matters now.
+        if (event.free) this.label('¡SOLO!', event.free.team === 0 ? ours : bad, event.free, event.free.pos, 1.6);
+        break;
+      case 'alone':
+        this.label('¡POR ENCIMA!', event.boya.team === 0 ? ours : bad, null, event.boya.pos, 1);
+        this.water.splash(event.boya.pos.x, event.boya.pos.y, 0.5);
         break;
       default:
         break;
@@ -529,6 +565,7 @@ export class PlayView {
     const scale = camera.actorScale;
     this.drawRings(alpha, scale);
     this.drawDuel(alpha, scale);
+    this.drawDefence(alpha, scale);
     this.drawLines(alpha, scale);
     this.drawCharge(alpha, scale);
     this.drawLabels(alpha);
@@ -721,6 +758,41 @@ export class PlayView {
       ways.moveTo(fx, fy).lineTo(to.x, to.y).stroke({ color: INK, width: 22 * scale, cap: 'round' });
       ways.moveTo(fx, fy).lineTo(to.x, to.y).stroke({ color: 0xffd23f, width: 14 * scale, cap: 'round' });
       this.arrowHead(ways, to.x + (to.x - fx) * 0.3, to.y + way * size * 0.8, fx, fy, size, 0xffd23f);
+    }
+  }
+
+  /**
+   * Our set defence. The rival who shows the ball: a ring that closes on him until it leaves his hand,
+   * bright if our man is on him. The one who has gone to help, with a line to the ball; and how the
+   * one on their centre is playing him.
+   */
+  private drawDefence(alpha: number, scale: number): void {
+    const { camera, drill, ground: g } = this;
+    const d = drill.defence;
+    if (!d) return;
+    if (d.shown) {
+      const { who, left, near } = d.shown;
+      const x = lerp(who.prev.x, who.pos.x, alpha);
+      const y = lerp(who.prev.y, who.pos.y, alpha);
+      this.arc(g, x, y, 0.65 + 1.15 * left, 0, Math.PI * 2, (near ? 7 : 4) * scale, near ? 0xffd23f : 0xffffff, near ? 1 : 0.55);
+    }
+    if (d.help) {
+      const { helper, on } = d.help;
+      const hx = lerp(helper.prev.x, helper.pos.x, alpha);
+      const hy = lerp(helper.prev.y, helper.pos.y, alpha);
+      const mine = helper.team === 0;
+      this.dashed(g, camera.projectX(hx, hy), camera.projectY(hx, hy), camera.projectX(on.pos.x, on.pos.y), camera.projectY(on.pos.x, on.pos.y), 12 * scale, 9 * scale);
+      g.stroke({ color: mine ? 0x7fd3ff : INSIDE.lost, width: 4 * scale, alpha: 0.8 });
+    }
+    // How their centre is marked: a wall where our man is, once the player has said so.
+    const duel = drill.centreDuel ?? null;
+    if (d.stance !== null && duel && duel.boya.team !== 0) {
+      const { boya } = duel;
+      const x = lerp(boya.prev.x, boya.pos.x, alpha);
+      const y = lerp(boya.prev.y, boya.pos.y, alpha);
+      const inwards = drill.goalOf(boya.team).facing === 1 ? 0 : Math.PI;
+      const at = d.stance === 'behind' ? inwards : d.stance === 'front' ? inwards + Math.PI : (d.stance * Math.PI) / 2;
+      this.arc(g, x, y, 1.1, at - 0.6, at + 0.6, 6 * scale, 0x7fd3ff, 0.8);
     }
   }
 

@@ -1,6 +1,6 @@
 /**
  * «Aprende a jugar» (pedido por Julián: a los compañeros les costaba saber cómo se pasa, se nada o se
- * tira a bote): eight short lessons in the water, each one a few challenges that check what the
+ * tira a bote): nine short lessons in the water, each one a few challenges that check what the
  * player really does with the pad and the two buttons (GDD §5.2–5.3). Pure: what counts is decided
  * from "facts" the tutorial session reads off the simulation's events, so it can be tested in Node.
  */
@@ -11,7 +11,7 @@ import type { InputDevice } from './platform';
 
 export type TutorialTuning = (typeof import('../../data/tuning.json'))['tutorial'];
 
-export type LessonId = 'pase' | 'nado' | 'tiro' | 'bote' | 'entradas' | 'boya' | 'amago' | 'defensa';
+export type LessonId = 'pase' | 'nado' | 'tiro' | 'bote' | 'entradas' | 'boya' | 'amago' | 'defensa' | 'ayuda';
 
 /** One of the three controls, as a demo shows it: a tap, or held, and where the pad points. */
 export type Control = 'pad' | 'shot' | 'skill';
@@ -67,7 +67,15 @@ export type Fact =
   | { kind: 'fake'; bitten: boolean; hasty: boolean; marked: boolean }
   | { kind: 'swim'; meters: number }
   | { kind: 'switch' }
-  | { kind: 'defend' }
+  /** HABILIDAD in defence: a steal (`onTime`: while the ball was shown), or reading the lane from afar. */
+  | { kind: 'steal'; won: boolean; onTime: boolean }
+  | { kind: 'read' }
+  /** A shot of theirs blocked by the player's defender, or he went up before it came. */
+  | { kind: 'block' }
+  | { kind: 'jumpedEarly' }
+  | { kind: 'help' }
+  /** How the player has the one on their centre: in front, behind, or on a side. */
+  | { kind: 'stance'; stance: 'front' | 'behind' | 'side' }
   | { kind: 'contact' }
   | { kind: 'recover' };
 
@@ -86,7 +94,7 @@ export interface StepDef {
   hint?(fact: Fact): string | null;
 }
 
-export type LessonSim = { kind: 'drill'; slots: Slot[]; defence: boolean } | { kind: 'counter'; attackers: number; defenders: number } | { kind: 'defend' };
+export type LessonSim = { kind: 'drill'; slots: Slot[]; defence: boolean } | { kind: 'counter'; attackers: number; defenders: number } | { kind: 'defend'; /** What is done in time always works. */ sure: boolean };
 
 export interface LessonDef {
   id: LessonId;
@@ -602,11 +610,11 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
     },
     {
       id: 'defensa',
-      title: 'Defender',
-      short: 'Sin balón: el pad cambia de defensor, HABILIDAD roba y TIRO agarra.',
-      intro: 'Sin balón manejas a un defensor, el del aro verde. Y hoy toca sufrir: defiendes con uno menos, cinco contra seis.',
+      title: 'Defender a tiempo',
+      short: 'Sin balón: cambiar de defensor, robar y taponar en el momento justo, y agarrar.',
+      intro: 'Sin balón manejas a un defensor, el del aro verde. Defender no es machacar el botón: es esperar el momento. Aquí a tiempo sale siempre; en un partido, casi.',
       controls: ['pad', 'skill', 'shot'],
-      sim: { kind: 'defend' },
+      sim: { kind: 'defend', sure: true },
       steps: [
         {
           title: 'Cambia de defensor',
@@ -621,12 +629,32 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
           hint: (f) => (f.kind === 'noOne' ? 'Hacia ahí no hay ninguno de los tuyos: prueba otra dirección' : null),
         },
         {
-          title: 'Roba o tapa',
-          text: '{HAB}: pegado al que tiene el balón, intentas robarlo; si va a tirar, levantas el brazo; si no, te adelantas al pase.',
-          demo: [{ control: 'skill', gesture: 'tap', label: 'toque' }],
-          need: 2,
-          unit: 'intentos',
-          count: one((f) => f.kind === 'defend'),
+          title: 'Roba a tiempo',
+          text: 'Cuando el rival va a pasar levanta el brazo y se le cierra un aro amarillo. Toca {HAB} justo entonces. Si te precipitas, se te va.',
+          demo: [{ control: 'skill', gesture: 'tap', label: 'con el aro' }],
+          need: 1,
+          unit: 'robo',
+          count: one((f) => f.kind === 'steal' && f.won && f.onTime),
+          hint: (f) =>
+            f.kind === 'steal' && !f.onTime
+              ? 'Demasiado pronto: espera a que levante el brazo y salga el aro'
+              : f.kind === 'read'
+                ? 'Estabas lejos: espera a que la tenga el que marcas tú'
+                : null,
+        },
+        {
+          title: 'Tapona a tiempo',
+          text: 'Cuando va a tirar sale su barra. Salta con {HAB} cuando le falte poco para el verde. Si saltas antes, tira tan tranquilo.',
+          demo: [{ control: 'skill', gesture: 'tap', label: 'casi en verde' }],
+          need: 1,
+          unit: 'tapón',
+          count: one((f) => f.kind === 'block'),
+          hint: (f) =>
+            f.kind === 'jumpedEarly'
+              ? 'Has saltado antes de tiempo: espera a que la barra llegue casi al verde'
+              : f.kind === 'steal' && f.won
+                ? 'Buen robo, pero ahora déjale tirar y tapónale'
+                : null,
         },
         {
           title: 'Agarra',
@@ -635,17 +663,71 @@ export function buildLessons(t: TutorialTuning): LessonDef[] {
           need: 1,
           unit: 'agarrón',
           count: one((f) => f.kind === 'contact'),
-          hint: (f) => (f.kind === 'defend' ? 'Ahora con el otro botón: agarrar' : null),
+          hint: (f) => (f.kind === 'steal' || f.kind === 'read' ? 'Ahora con el otro botón: agarrar' : null),
+        },
+      ],
+    },
+    {
+      id: 'ayuda',
+      title: 'Ayudas y su boya',
+      short: 'Llamar a un compañero para el dos contra uno, y marcar al boya por delante o por detrás.',
+      intro: 'Hoy defendemos entre todos. Llamar a un compañero encierra al que tiene el balón, pero alguien se queda solo. Y a su boya, o le tapas el pase o le tapas el giro: las dos cosas, no.',
+      controls: ['skill', 'pad'],
+      sim: { kind: 'defend', sure: false },
+      steps: [
+        {
+          title: 'Pide ayuda',
+          text: 'Mantén {HAB}: el compañero más cercano va a por el del balón. Al que ha dejado le sale ¡SOLO!: vigílale. Al soltar, vuelve.',
+          demo: [{ control: 'skill', gesture: 'hold', label: 'mantén' }],
+          need: 2,
+          unit: 'ayudas',
+          count: one((f) => f.kind === 'help'),
+          hint: (f) =>
+            f.kind === 'steal' && f.onTime
+              ? 'Eso ha sido ir a robar: pide la ayuda cuando no salga el aro'
+              : f.kind === 'steal' || f.kind === 'read'
+                ? 'Sin soltar: mantén el botón hasta que salga ¡AYUDA!'
+                : null,
+        },
+        {
+          title: 'Por delante del boya',
+          text: {
+            all: 'Toca {pad} hacia el que marca a su boya y luego mantén →: se pone por delante y no le llega el pase. Ojo al globo por encima.',
+            keyboard: 'Toca una flecha hacia el que marca a su boya y luego mantén →: se pone por delante y no le llega el pase. Ojo al globo por encima.',
+          },
+          demo: [
+            { control: 'pad', gesture: 'tap', dir: 'left', label: 'hacia él' },
+            { control: 'pad', gesture: 'hold', dir: 'right', label: 'mantén', then: true },
+          ],
+          need: 1,
+          unit: 'vez',
+          count: one((f) => f.kind === 'stance' && f.stance === 'front'),
+          hint: (f) =>
+            f.kind === 'stance' ? 'Esa no: aleja al tuyo de la portería, mantén →' : f.kind === 'switch' ? 'Si es el que marca al boya, ahora mantén →; si no, prueba otra vez' : null,
+        },
+        {
+          title: 'Por detrás del boya',
+          text: {
+            all: 'Ahora mantén ←: se le pega a la espalda. Le llega el balón, pero le cuesta girarse y tirar. A cambio, más riesgo de exclusión.',
+          },
+          demo: [
+            { control: 'pad', gesture: 'tap', dir: 'left', label: 'hacia él' },
+            { control: 'pad', gesture: 'hold', dir: 'left', label: 'mantén', then: true },
+          ],
+          need: 1,
+          unit: 'vez',
+          count: one((f) => f.kind === 'stance' && f.stance === 'behind'),
+          hint: (f) => (f.kind === 'stance' ? 'Esa no: hacia tu portería, mantén ←' : f.kind === 'switch' ? 'Si es el que marca al boya, ahora mantén ←' : null),
         },
         {
           title: 'Recupera el balón',
-          text: 'Roba, corta un pase o que pare tu portero: el caso es que el balón sea vuestro.',
+          text: 'Junta todo: roba a tiempo, tapona, pide ayuda. El caso es que el balón sea vuestro.',
           demo: [
-            { control: 'skill', gesture: 'tap', label: 'robar' },
-            { control: 'shot', gesture: 'tap', label: 'agarrar' },
+            { control: 'skill', gesture: 'tap', label: 'a tiempo' },
+            { control: 'skill', gesture: 'hold', label: 'ayuda' },
           ],
-          need: 1,
-          unit: 'balón',
+          need: 2,
+          unit: 'balones',
           count: one((f) => f.kind === 'recover'),
         },
       ],

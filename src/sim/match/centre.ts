@@ -40,6 +40,18 @@ interface Turn {
   won: boolean | null;
 }
 
+/** Where the one marking him has decided to play (GDD-II §4): a pull on the duel, and the side he covers. */
+export interface Stance {
+  /** The value of `post` he looks for: −1 in front of the centre … +1 behind him. */
+  post: number;
+  /** How fast he gets there. */
+  pace: number;
+  /** The side he covers for good (a human who has chosen it); null = he moves as he likes. */
+  side: Side3 | null;
+  /** Right on his back: how much less he turns, and how much more often his arm is held. */
+  tight?: { turn: number; hold: number };
+}
+
 /** What the view draws of it. */
 export interface DuelView {
   boya: Swimmer;
@@ -68,11 +80,17 @@ export class CentreDuel {
   turned = false;
   /** Seconds he has been holding on with the ball; −1 = he is not. */
   holding = -1;
+  /** How the defender plays him, if he does it in some way of his own. */
+  stance: Stance | null = null;
+  /** A second defender has come: it is two against him. */
+  doubled = false;
   private leanUntil = 0;
 
   constructor(
     private readonly t: AttackTuning['boya'],
     private readonly rng: Rng,
+    /** What a second defender takes off his chances of turning. */
+    private readonly helpWeight = 0,
   ) {}
 
   reset(): void {
@@ -80,6 +98,7 @@ export class CentreDuel {
     this.lean = 0;
     this.leanUntil = 0;
     this.push = null;
+    this.stance = null;
     this.release();
   }
 
@@ -88,6 +107,15 @@ export class CentreDuel {
     this.turn = null;
     this.turned = false;
     this.holding = -1;
+    this.doubled = false;
+  }
+
+  /** The lob has got to him over his man: he faces the goal with nobody in between. */
+  alone(): void {
+    this.push = this.turn = null;
+    this.turned = true;
+    this.holding = -1;
+    this.post = 1;
   }
 
   /** What a side is worth against the way the defender leans. */
@@ -103,7 +131,7 @@ export class CentreDuel {
 
   turnChance(s: Strength, side: Side3): number {
     const g = this.t.giro;
-    return sigmoid(g.pendiente * (s.attack - s.defence) + g.peso * this.post + g.base + g.lado * this.readOf(side));
+    return sigmoid(g.pendiente * (s.attack - s.defence) + g.peso * this.post + g.base + g.lado * this.readOf(side) - (this.doubled ? this.helpWeight : 0) - (this.stance?.tight?.turn ?? 0));
   }
 
   /** The side a player picks by himself: a skilful one feels where the defender is; the rest, whichever. */
@@ -147,8 +175,14 @@ export class CentreDuel {
   step(now: number, s: Strength, near: boolean): CentreEvent | null {
     const b = this.t;
     this.post = clamp(this.post + (b.deriva * (s.attack - s.defence) - b.retorno * this.post) * DT + this.rng.gauss() * b.ruido * Math.sqrt(DT), -1, 1);
+    const stance = this.stance;
+    // His man goes to where he wants to play; a strong centre does not let him all the way.
+    if (stance && near && !this.turned) this.post = clamp(this.post + (stance.post - this.post) * stance.pace * lerp(1.25, 0.75, s.attack - s.defence + 0.5) * DT, -1, 1);
     if (this.holding >= 0) this.holding += DT;
-    if (now >= this.leanUntil) this.shift(now, s, near);
+    if (stance && stance.side !== null && near) {
+      this.lean = stance.side;
+      this.leanUntil = now + 0.3;
+    } else if (now >= this.leanUntil) this.shift(now, s, near);
 
     const push = this.push;
     if (push && now >= push.until) {

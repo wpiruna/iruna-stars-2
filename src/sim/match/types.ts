@@ -2,6 +2,7 @@
 import type { Vec2 } from '../field';
 import type { AttackEvent, Swimmer, TeamSide } from '../attack/types';
 import type { ExclusionEnd, Motive, Sanction } from '../rules/rules';
+import type { Habit, Tactic } from './defence';
 
 export type MatchTuning = (typeof import('../../../data/tuning.json'))['partido'];
 
@@ -62,6 +63,19 @@ export interface Exclusion {
   reason: ExclusionEnd | null;
 }
 
+/** How the player has the one on their centre: in front, behind, or on a side (sign of y across the pool). */
+export type CentreStance = 'front' | 'behind' | -1 | 1;
+
+/** What the view draws of a set defence of ours. */
+export interface DefenceView {
+  /** The rival who is showing the ball: `left` 1 … 0 until it goes, and whether our defender is on him. */
+  shown: { who: Swimmer; left: number; near: boolean } | null;
+  /** A shot is coming and our defender can go up for it: `now` = he would be up when it leaves. */
+  jump: { now: boolean } | null;
+  help: { helper: Swimmer; on: Swimmer; free: Swimmer | null } | null;
+  stance: CentreStance | null;
+}
+
 export type PossessionReason =
   | 'swimOff'
   | 'steal'
@@ -77,7 +91,7 @@ export type PossessionReason =
   | 'penalty';
 
 /** What the pad does right now, for the small icon next to it (GDD §4). */
-export type PadMode = 'none' | 'sprint' | 'pass' | 'swim' | 'defend' | 'keeper' | 'push' | 'aim' | 'centre' | 'shoot' | 'save';
+export type PadMode = 'none' | 'sprint' | 'pass' | 'swim' | 'defend' | 'marker' | 'keeper' | 'push' | 'aim' | 'centre' | 'shoot' | 'save';
 
 export type MatchEvent =
   | AttackEvent
@@ -92,7 +106,20 @@ export type MatchEvent =
   | { type: 'horn' }
   /** The defender the human controls changes: by himself (the ball moved) or with a tap of the pad (`manual`). */
   | { type: 'switch'; to: Swimmer; manual?: boolean }
-  | { type: 'stealTry'; by: Swimmer; won: boolean }
+  /** `onTime`: while the ball was being shown. Out of time he is left behind. */
+  | { type: 'stealTry'; by: Swimmer; won: boolean; onTime: boolean }
+  /** A rival gets a pass ready with the arm up: the moment to steal it, or to cut it. */
+  | { type: 'windup'; who: Swimmer; to: Swimmer }
+  /** The player's defender had gone up before the shot came. */
+  | { type: 'jumpedEarly'; by: Swimmer }
+  /** The player tells the one on their centre how to play him. */
+  | { type: 'stance'; by: Swimmer; stance: CentreStance }
+  /** A rival calls one of its plays. */
+  | { type: 'play'; side: TeamSide; id: string; name: string }
+  /** A defence has got ready for what the attack keeps doing. */
+  | { type: 'adapt'; side: TeamSide; to: Habit }
+  /** A rival changes the way it defends (the end of a match). */
+  | { type: 'tactic'; side: TeamSide; tactic: Tactic }
   | { type: 'anticipate'; by: Swimmer }
   /** The human's defender puts an arm up to block the shot being charged. */
   | { type: 'blockTry'; by: Swimmer }

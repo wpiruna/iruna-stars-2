@@ -3914,6 +3914,59 @@ kbd {
   border-color: var(--yellow);
   animation: cue 1.3s ease-out infinite;
 }
+.controls--now .tbtn--skill {
+  opacity: 1;
+  border-color: var(--yellow);
+  background: rgb(255 210 63 / 0.85);
+  color: var(--ink);
+  animation: none;
+}
+.pad-mode--now {
+  color: var(--ink);
+  background: var(--yellow);
+  border-left-color: var(--ink);
+}
+.tactics {
+  display: grid;
+  gap: 0.35rem;
+}
+.tactics__title {
+  font-weight: 800;
+}
+.tactics__row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.tactics__row .chip {
+  padding: 0.35rem 0.7rem;
+  font-size: 1rem;
+}
+.tactics p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.2;
+  opacity: 0.85;
+}
+.bench__tactics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+}
+.bench__tactics .tactics {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.7rem;
+}
+.rival__note {
+  grid-column: 1 / -1;
+  font-size: 0.85rem;
+  line-height: 1.15;
+  opacity: 0.8;
+}
 .controls--fixed.controls--cue-pad .pad {
   border-color: var(--yellow);
   animation: cue 1.3s ease-out infinite;

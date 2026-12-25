@@ -276,13 +276,21 @@
         "seco": 1,
         "mojado": 0.78,
         "adelantado": 0.9,
-        "largo": 1.1
+        "largo": 1.1,
+        "globo": 0.72
       },
       "arco": {
         "seco": 0.75,
         "mojado": 0.6,
         "adelantado": 0.45,
-        "largo": 1.8
+        "largo": 1.8,
+        "globo": 3.4
+      },
+      "globo": {
+        "_nota": "Globo al boya (E4): si su defensor le juega por delante (posición por debajo de 'desde'), el balón va por encima y cae 'detras' m más cerca de la portería. Si llega, se queda solo; 'disputa' es la probabilidad de que el defensor llegue a volverse y lo corte (según su Defensa, de min a max).",
+        "desde": -0.4,
+        "detras": 0.55,
+        "disputa": { "min": 0.2, "max": 0.5 }
       },
       "alturaMano": 0.75,
       "alturaRecepcion": 0.9,
@@ -556,9 +564,10 @@
       },
       "umbralTiro": 0.265,
       "primeras": { "_nota": "Tiro de primeras de la IA (E3): solo si el pase ha hecho cruzar al portero al menos 'cruce' (0–1) y la ocasión vale 'umbral' veces lo que pide para tirar; probabilidad según la Habilidad.", "prob": { "min": 0.04, "max": 0.16 }, "cruce": 0.3, "umbral": 0.75 },
-      "amago": { "_nota": "Amagos de la IA (E3): probabilidad de amagar antes de un tiro cargado, según su Habilidad, y de cambiar de palo después.", "prob": { "min": 0.03, "max": 0.2 }, "cambia": 0.75 },
+      "amago": { "_nota": "Amagos de la IA (E3): probabilidad de amagar antes de un tiro cargado, según su Habilidad, y de cambiar de palo después. Si el que juega salta mucho a taponar, amagan más (hasta 'picon' más; E4).", "prob": { "min": 0.03, "max": 0.2 }, "cambia": 0.75, "picon": 0.25 },
+      "jugadas": { "_nota": "Jugadas preparadas (E4, data/jugadas.json): 'prob' de cantar una en cada ataque montado; van a 'ritmo' veces la circulación normal; un pase con más de 'riesgo' ('riesgoBoya' si es al boya, 'riesgoGlobo' por encima de quien le tapa) espera un poco y luego se deja la jugada; 'entrada' s para que salga la entrada; el tiro del final pide 'umbral' veces la ocasión normal, y en mitad de la jugada solo la dejan por una 'mejor' veces la normal. 'memoria': lo que funciona se repite más y lo que no, menos, entre 'min' y 'max'.", "prob": 0.75, "ritmo": 0.7, "riesgo": 0.18, "riesgoBoya": 0.4, "riesgoGlobo": 0.66, "entrada": 0.6, "umbral": 0.75, "mejor": 1.45, "memoria": { "gol": 1.5, "tiro": 1.05, "perdida": 0.75, "min": 0.5, "max": 2.2 } },
       "aguantar": { "_nota": "El boya de la IA aguanta el balón para sacar la exclusión, con esta probabilidad, si tiene ganada la posición ('desde') y queda posesión ('reloj').", "prob": 0.35, "desde": 0.15, "reloj": 7 },
-      "boya": { "_nota": "Lo que suma, al elegir pase, el boya que tiene ganada la posición más allá de 'desde' (E3; antes 0,1 desde 0,3); desde 'ya' se la dan sin esperar.", "desde": 0.2, "valor": 0.45, "ya": 0.55 },
+      "boya": { "_nota": "Lo que suma, al elegir pase, el boya que tiene ganada la posición más allá de 'desde' (E3; antes 0,1 desde 0,3); desde 'ya' se la dan sin esperar. Si su defensor le tapa por delante, con probabilidad 'globo' cada uno que tiene el balón se la echa por encima, y hasta 'insiste' más si quien defiende lo repite ataque tras ataque (E4).", "desde": 0.2, "valor": 0.45, "ya": 0.55, "globo": 0.2, "insiste": 0.45 },
       "lucha": { "_nota": "La IA manda a su boya, ya en su sitio, a por la posición: probabilidad con cada uno que recibe el balón, si no la tiene ya ganada ('hasta').", "prob": 0.45, "hasta": 0.4 },
       "umbralTiroFinal": 0.1,
       "relojFinal": 4,
@@ -601,36 +610,13 @@
         }
       },
       "estilos": {
-        "equilibrado": {
-          "circulacion": 1,
-          "umbralTiro": 1,
-          "entrada": 1
-        },
-        "rapido": {
-          "circulacion": 0.75,
-          "umbralTiro": 1,
-          "entrada": 1.3
-        },
-        "lanzadores": {
-          "circulacion": 0.9,
-          "umbralTiro": 0.8,
-          "entrada": 0.8
-        },
-        "defensivo": {
-          "circulacion": 1.15,
-          "umbralTiro": 1.1,
-          "entrada": 0.9
-        },
-        "fisico": {
-          "circulacion": 1,
-          "umbralTiro": 1,
-          "entrada": 1
-        },
-        "estrellas": {
-          "circulacion": 0.95,
-          "umbralTiro": 0.9,
-          "entrada": 1.1
-        }
+        "_nota": "Cómo ataca cada tipo de rival: 'circulacion' multiplica lo que tarda en soltarla (menos = más rápido), 'umbralTiro' lo que pide para tirar, 'entrada' las entradas sueltas y 'boya' (E4) cuánto busca y pelea con su boya.",
+        "equilibrado": { "circulacion": 1, "umbralTiro": 1, "entrada": 1, "boya": 1 },
+        "rapido": { "circulacion": 0.72, "umbralTiro": 1, "entrada": 1.8, "boya": 0.5 },
+        "lanzadores": { "circulacion": 0.85, "umbralTiro": 0.76, "entrada": 0.5, "boya": 0.35 },
+        "defensivo": { "circulacion": 1.15, "umbralTiro": 1.1, "entrada": 0.8, "boya": 1 },
+        "fisico": { "circulacion": 1, "umbralTiro": 1.08, "entrada": 0.6, "boya": 2 },
+        "estrellas": { "circulacion": 0.95, "umbralTiro": 0.9, "entrada": 1.1, "boya": 0.8 }
       },
       "pesoRiesgo": 2.0,
       "umbralTiroDirecto": 0.3
@@ -644,12 +630,14 @@
         "enfriamiento": 1.5
       },
       "robo": {
-        "distancia": 1.05,
-        "base": 0.1,
-        "escala": 0.6,
+        "_nota": "Robo del que juega (E4). El rival enseña el balón al preparar algunos pases ('partido.aviso'): pulsar entonces es a tiempo ('aTiempo'); fuera de ese momento es precipitarse ('pronto'), y quien falla así queda atrás 'castigo' s: el otro se le va hacia la portería ('seVa': segundos de arrancada y cuándo tira). Probabilidad = base + escala·(Defensa contra Habilidad).",
+        "distancia": 1.2,
+        "aTiempo": { "base": 0.2, "escala": 0.65 },
+        "pronto": { "base": 0.02, "escala": 0.17 },
         "pendiente": 3,
-        "castigo": 0.8,
-        "enfriamiento": 1.0
+        "castigo": 1.1,
+        "seVa": { "segundos": 0.9, "tira": 0.7 },
+        "enfriamiento": 0.7
       },
       "anticipacion": {
         "duracion": 0.7,
@@ -657,8 +645,20 @@
         "enfriamiento": 1.2
       },
       "bloqueo": {
-        "duracion": 1.0,
-        "distancia": 3
+        "_nota": "Tapón del que juega (E4): el salto dura 'ventana' s. Si el balón sale dentro de ella, tapona con la probabilidad 'prob' (según su Defensa) por lo bien puesto que esté; si salta antes de tiempo, cae y está 'caida' s sin estorbar. El botón se ilumina cuando a la barra le falta menos de 'avisa' para el centro de la zona verde.",
+        "distancia": 3,
+        "ventana": 0.34,
+        "avisa": 0.2,
+        "caida": 0.55,
+        "prob": { "min": 0.45, "max": 0.85 }
+      },
+      "postura": {
+        "_nota": "Defensor del boya que maneja quien juega (E4): con el pad mantenido se pone por delante, por detrás o de lado. 'delante' y 'detras' son la posición a la que lleva el duelo (−1 = delante del boya, +1 = el boya la tiene ganada) y 'ritmo' lo deprisa que llega; por detrás se le pega a la espalda ('pegado'): menos giro y más veces le sujeta el brazo, a cambio de que le llegue el balón y de más exclusiones.",
+        "delante": -0.95,
+        "detras": 0.3,
+        "lado": -0.1,
+        "ritmo": 1.5,
+        "pegado": { "giro": 1.8, "sujeta": 0.36 }
       },
       "contacto": {
         "distancia": 1.3,
@@ -688,7 +688,7 @@
       "atacantes": 2
     },
     "faltas": {
-      "_nota": "Contactos que provoca la IA (los dos equipos) y cómo se reanuda tras una falta. Tasas por segundo o por jugada; se multiplican por la Agresividad del que hace el contacto (de 'agresividad.min' con 1 a 'agresividad.max' con 10).",
+      "_nota": "Contactos que provoca la IA (los dos equipos) y cómo se reanuda tras una falta. Tasas por segundo o por jugada; se multiplican por la Agresividad del que hace el contacto (de 'agresividad.min' con 1 a 'agresividad.max' con 10). 'minimoEnAgua': por muchas exclusiones que junte un equipo, nunca se queda con menos en el agua.",
       "agresividad": {
         "min": 0.35,
         "max": 1.9
@@ -698,8 +698,9 @@
         "porAgresividad": 0.45,
         "ruido": 0.1
       },
-      "boyaPase": 0.28,
-      "boyaGiro": 0.3,
+      "minimoEnAgua": 4,
+      "boyaPase": 0.36,
+      "boyaGiro": 0.36,
       "entrada": 0.35,
       "poseedorPorSegundo": 0.1,
       "tacticaPorSegundo": 0.4,
@@ -758,6 +759,57 @@
       "velocidadDetras": 0.24,
       "zoom": 1.25,
       "guardar": 4
+    },
+    "tacticas": {
+      "_nota": "Cómo defiende un equipo (E4). La equilibrada es la defensa de siempre. 'distancia' multiplica lo que se separan de su hombre; 'hundimiento' (0–1) cuánto se meten los de fuera hacia el boya; 'delante' dónde juega su defensor (−1 por detrás … +1 por delante); 'robo', 'faltas' y 'energia' multiplican lo normal; 'ayuda' es la probabilidad de que un compañero vaya a doblar al boya cuando la recibe; 'reaccion' segundos de más (o de menos) ante una entrada; 'oleada' cuántos salen nadando al recuperar, 'arranque' segundos de más que tarda el otro en volver y 'suelto' metros que se despegan los de fuera pensando ya en la contra.",
+      "equilibrada": { "distancia": 1, "hundimiento": 0.1, "delante": 0, "robo": 1, "faltas": 1, "energia": 1, "ayuda": 0.1, "reaccion": 0, "oleada": 2, "arranque": 0, "suelto": 0 },
+      "presion": { "distancia": 0.82, "hundimiento": 0, "delante": 0.6, "robo": 5, "faltas": 1.45, "energia": 1.5, "ayuda": 0, "reaccion": 0.24, "oleada": 2, "arranque": 0, "suelto": 0 },
+      "zona": { "distancia": 1.15, "hundimiento": 0.42, "delante": -0.3, "robo": 0.6, "faltas": 0.85, "energia": 0.75, "ayuda": 0.7, "reaccion": -0.12, "oleada": 2, "arranque": 0, "suelto": 0 },
+      "contra": { "distancia": 1, "hundimiento": 0.05, "delante": 0, "robo": 1.3, "faltas": 1, "energia": 1.1, "ayuda": 0, "reaccion": 0.05, "oleada": 3, "arranque": 0.15, "suelto": 0.8 }
+    },
+    "caracter": {
+      "_nota": "El carácter de cada tipo de rival (E4): con qué táctica defiende y cuánto le gusta cada jugada de data/jugadas.json (0 = nunca).",
+      "equilibrado": { "tactica": "equilibrada", "jugadas": { "boya": 1, "cambio": 1, "cruce": 1, "linea": 1, "bombardeo": 1, "estrella": 0 } },
+      "rapido": { "tactica": "contra", "jugadas": { "boya": 0.3, "cambio": 0.8, "cruce": 2, "linea": 2.5, "bombardeo": 0.4, "estrella": 0 } },
+      "lanzadores": { "tactica": "equilibrada", "jugadas": { "boya": 0.3, "cambio": 2, "cruce": 0.4, "linea": 0.3, "bombardeo": 3, "estrella": 0.5 } },
+      "defensivo": { "tactica": "zona", "jugadas": { "boya": 1.2, "cambio": 1.2, "cruce": 0.4, "linea": 0.4, "bombardeo": 1, "estrella": 0 } },
+      "fisico": { "tactica": "presion", "jugadas": { "boya": 3.5, "cambio": 0.5, "cruce": 0.6, "linea": 0.3, "bombardeo": 0.6, "estrella": 0 } },
+      "estrellas": { "tactica": "equilibrada", "jugadas": { "boya": 0.7, "cambio": 0.5, "cruce": 0.8, "linea": 0.5, "bombardeo": 0.5, "estrella": 3 } }
+    },
+    "adaptacion": {
+      "_nota": "Lo que una defensa rival aprende de lo que se repite (E4). Cuenta cómo acaban los ataques (boya, fuera o entrada), olvidando 'olvido' con cada uno, y se prepara para lo que pase de lo normal ('normal'), como mucho hasta 'tope' y con 'muestras' ataques vistos. 'efecto' es lo que cambia con la preparación a tope 1: se hunde y manda ayuda contra el boya, se pega y sale contra los tiros de fuera, y lee antes las entradas. Con 'aviso' Miriam lo dice.",
+      "olvido": 0.14,
+      "muestras": 5,
+      "tope": 0.7,
+      "aviso": 0.32,
+      "normal": { "boya": 0.22, "fuera": 0.72, "entrada": 0.14 },
+      "efecto": { "hundirse": 0.35, "delante": 0.6, "ayuda": 0.6, "pegarse": 0.25, "salir": 0.4, "leerEntrada": 0.3 }
+    },
+    "momento": {
+      "_nota": "La IA cambia de táctica al final (E4): en el último periodo, con menos de 'ultimos' segundos de marcador, presiona si pierde de 'diferencia' o más y se mete en zona si gana de eso.",
+      "ultimos": 150,
+      "diferencia": 2
+    },
+    "ayuda": {
+      "_nota": "Ayuda (E4): un compañero deja a su hombre y va a doblar al que tiene el balón. 'velocidad' multiplica lo que nada, 'distancia' es a cuánto se pone, 'alcance' hasta dónde estorba; con los dos encima, 'robo' por segundo (de min a max según su Defensa contra la Habilidad del otro), 'sujeta' más de agarrarle el brazo al boya y 'giro' menos de que se gire. 'reaccion' es lo que tarda la IA en mandarla 'suelta' lo que tarda la IA en darse cuenta y soltar el balón, y 'vuelta' los segundos que el que ha ayudado tarda en salir de vuelta a por su hombre cuando se la pasan.",
+      "velocidad": 1.5,
+      "distancia": 0.8,
+      "alcance": 1.35,
+      "robo": { "min": 0.08, "max": 0.55 },
+      "sujeta": 0.22,
+      "giro": 0.9,
+      "reaccion": 0.35,
+      "suelta": 0.3,
+      "vuelta": 0.75,
+      "sale": 7.5
+    },
+    "aviso": {
+      "_nota": "El rival enseña el gesto (E4): solo cuando defiende una persona. Con probabilidad 'prob' (según su Habilidad: el hábil lo esconde) prepara el pase con el brazo arriba durante 'segundos' (por dificultad), y esa es la ventana para robar. Vale también si se pulsa hasta 'antes' s antes; 'mantener' s de HABILIDAD piden ayuda. En la lección los rivales tiran más ('leccionTira' veces lo que ven).",
+      "prob": { "min": 0.3, "max": 0.75 },
+      "segundos": { "facil": 0.55, "normal": 0.42, "dificil": 0.32 },
+      "antes": 0.1,
+      "mantener": 0.26,
+      "leccionTira": 2.2
     },
     "energia": {
       "_nota": "Energía (GDD §11.2), de 0 a 1, en segundos reales. Nadar por encima de 'esfuerzo.desde' de su velocidad máxima gasta 'gasto.nado' por segundo a tope (elevado a 'curva'); acelerón, entrada, lucha, tiro y contacto suman lo suyo. Si no se esfuerza, recupera 'recuperacion.agua' por segundo; en el banquillo 'banquillo'; al acabar un periodo 'descanso' y en un tiempo muerto 'tiempoMuerto' de golpe. La Resistencia multiplica el gasto (de 'gasto.max' con 1 a 'gasto.min' con 10) y la recuperación; el rasgo Diésel multiplica el gasto por 'diesel'. Por debajo de 'umbral' nada más lento (hasta 'efecto.velocidad' menos con la barra vacía) y pierde puntos de Habilidad ('efecto.habilidad'); el tiro pierde fuerza y precisión en el modelo de tiro.",

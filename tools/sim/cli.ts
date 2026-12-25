@@ -11,7 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Rng } from '../../src/core/rng';
 import { toPlayer, toReferee, toRivalTeam, type Player, type Referee, type Team } from '../../src/data/model';
-import { FormationsSchema, OurTeamSchema, RefereeSchema, RivalTeamSchema, RosterSchema, RulesSchema } from '../../src/data/schema';
+import { FormationsSchema, OurTeamSchema, PlaysSchema, RefereeSchema, RivalTeamSchema, RosterSchema, RulesSchema } from '../../src/data/schema';
 import { pickLineup } from '../../src/sim/attack/formation';
 import { pickKeeper } from '../../src/sim/duel/shootout';
 import { fieldFromRules } from '../../src/sim/field';
@@ -28,6 +28,7 @@ const rules = RulesSchema.parse(read('reglas.json'));
 const periodSeconds = Number(args.periodo ?? rules.partido.minutosMarcador * 60);
 const clockSpeed = Number(args.velocidad ?? rules.velocidadRelojes.partido);
 const formations = FormationsSchema.parse(read('formaciones.json'));
+const plays = PlaysSchema.parse(read('jugadas.json'));
 const field = fieldFromRules(rules);
 
 const teams: Team[] = RivalTeamSchema.array()
@@ -45,6 +46,10 @@ const sideOf = (team: Team) => {
   return { team, field, bench, keeper: pickKeeper(team), human: false };
 };
 const referees: Referee[] = RefereeSchema.array().parse(read('arbitros.json')).map(toReferee);
+/** What the attacks go for, which plays are called and what the defences learn (E4). */
+const e4: Record<string, number> = {};
+const playsCalled: Record<string, [called: number, goals: number]> = {};
+const count = (key: string): void => void (e4[key] = (e4[key] ?? 0) + 1);
 const chosenReferee = args.arbitro ? referees.find((r) => r.id === args.arbitro) : undefined;
 if (args.arbitro && !chosenReferee) throw new Error(`No hay ningún árbitro con id ${args.arbitro}: ${referees.map((r) => r.id).join(', ')}`);
 const fouls = { fouls: 0, exclusions: 0, penalties: 0, penaltyGoals: 0, manUp: 0, manUpGoals: 0, yellows: 0, reds: 0, subs: 0, held: 0, played: 0 };
@@ -85,6 +90,7 @@ for (let i = 0; i < matches; i++) {
   const match = new Match({
     field,
     formations,
+    ...(args.jugadas === '0' ? {} : { plays }),
     sides: [sideOf(a), sideOf(b)],
     rules,
     referee,
@@ -108,6 +114,7 @@ for (let i = 0; i < matches; i++) {
   let steps = 0;
   const limit = 60 * ((rules.partido.periodos * periodSeconds) / clockSpeed + 600);
   let faked: unknown = null;
+  let lastPlay = '';
   let shield = -1000;
   let shotPhase = '';
   let pending = false;
@@ -158,6 +165,13 @@ for (let i = 0; i < matches; i++) {
         settle.clockSum += match.shotClock;
       } else if (e.type === 'goal') close('gol');
       else if (e.type === 'foul' && (e.sanction === 'penalty' || e.sanction === 'violent')) close(e.sanction);
+      if (e.type === 'play') {
+        lastPlay = e.name;
+        (playsCalled[e.name] ??= [0, 0])[0]++;
+      } else if (e.type === 'possession') lastPlay = '';
+      else if (e.type === 'goal' && lastPlay) (playsCalled[lastPlay] ??= [0, 0])[1]++;
+      if (e.type === 'help' || e.type === 'alone' || e.type === 'tactic') count(e.type);
+      if (e.type === 'adapt') count(`adapt:${e.to}`);
       if (e.type === 'fake') {
         tricks.fakes++;
         if (e.bitten) tricks.defender++;
@@ -254,6 +268,8 @@ console.log(`Pases por equipo: ${(passes / n).toFixed(1)} · riesgo medio ${(ris
 console.log(`Tiros por fase: ${Object.entries(shotsBy).map(([k, v]) => `${k} ${(v / n).toFixed(1)} (goles ${((goalsBy[k] ?? 0) / n).toFixed(1)})`).join(' · ')}`);
 console.log(`Tiros por tipo: ${Object.entries(kinds).sort((x, y) => y[1][0] - x[1][0]).map(([k, [shots, goals]]) => `${k} ${(shots / n).toFixed(1)} (${((100 * goals) / Math.max(1, shots)).toFixed(0)} %)`).join(' · ')}`);
 console.log(`Amagos por equipo: ${(tricks.fakes / n).toFixed(1)} · pica el defensor ${((100 * tricks.defender) / Math.max(1, tricks.fakes)).toFixed(0)} % y el portero ${((100 * tricks.keeper) / Math.max(1, tricks.fakes)).toFixed(0)} % · boya: luchas ${(tricks.pushes / n).toFixed(1)} (gana ${((100 * tricks.pushesWon) / Math.max(1, tricks.pushes)).toFixed(0)} %), giros ${(tricks.turns / n).toFixed(1)} (${((100 * tricks.turnsWon) / Math.max(1, tricks.turns)).toFixed(0)} %), aguanta ${(tricks.holds / n).toFixed(1)} y saca falta en ${((100 * tricks.holdFouls) / Math.max(1, tricks.holds)).toFixed(0)} %`);
+console.log(`Jugadas por equipo: ${Object.entries(playsCalled).sort((x, y) => y[1][0] - x[1][0]).map(([k, [called, goals]]) => `${k} ${(called / n).toFixed(1)} (${((100 * goals) / Math.max(1, called)).toFixed(0)} % gol)`).join(' · ')}`);
+console.log(`Defensa por equipo: ayudas ${((e4.help ?? 0) / n).toFixed(1)} · boya solo tras globo ${((e4.alone ?? 0) / n).toFixed(1)} · se adapta a: boya ${((e4['adapt:centre'] ?? 0) / n).toFixed(1)}, fuera ${((e4['adapt:outside'] ?? 0) / n).toFixed(1)}, entradas ${((e4['adapt:drive'] ?? 0) / n).toFixed(1)} · cambia de táctica ${((e4.tactic ?? 0) / n).toFixed(1)}`);
 console.log(`Tiempo con el balón en juego: transición ${((100 * (phaseTime.transition ?? 0)) / live).toFixed(0)} % · posicional ${((100 * (phaseTime.positional ?? 0)) / live).toFixed(0)} %`);
 const lost = Object.entries(settle.lost).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${((100 * v) / settle.possessions).toFixed(0)} %`).join(', ');
 console.log(`Posesiones que llegan al ataque en estático: ${((100 * settle.reached) / Math.max(1, settle.possessions)).toFixed(0)} % · reloj de posesión al llegar ${(settle.clockSum / Math.max(1, settle.reached)).toFixed(1)} s · las que no, por: ${lost}`);

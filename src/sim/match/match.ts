@@ -10,16 +10,16 @@ import { STEP_MS } from '../../core/loop';
 import { barFactor, clamp, lerp } from '../../core/math';
 import type { Rng } from '../../core/rng';
 import type { Player, Team } from '../../data/model';
-import type { FormationsData, RulesData } from '../../data/schema';
+import type { FormationsData, PlaysData, RulesData } from '../../data/schema';
 import { driveDestination, insidePoint, startDrive, stepDrive, type Drive } from '../attack/drive';
 import { assign, slotCost, slotPoint, toGoal } from '../attack/formation';
 import { belief, defenderBites, forget, freshness, keeperBites } from '../attack/fakes';
 import { KeeperBody } from '../attack/keeper';
 import { moveSwimmers, updateFacing } from '../attack/movement';
-import { chooseDriver, choosePass, passingBar, type DriveInfo, type PassCandidate, type PassChoice, type PassWorld } from '../attack/passing';
+import { chooseDriver, choosePass, evaluatePass, passingBar, type DriveInfo, type PassCandidate, type PassChoice, type PassWorld } from '../attack/passing';
 import { boostOf, styleOf } from '../attack/styles';
 import { looseReach, stealFactor } from '../attack/traits';
-import { SLOTS, type AttackResult, type AttackTuning, type BallState, type Charging, type DefenseStyle, type Selection, type Slot, type Swimmer, type TeamSide } from '../attack/types';
+import { SLOTS, type AttackResult, type AttackTuning, type BallState, type Charging, type PassType, type Selection, type Slot, type Swimmer, type TeamSide } from '../attack/types';
 import { add, angleBetween, dir, dist, dot, lerp2, norm, sigmoid, toSegment, v2 } from '../attack/vec';
 import { AiKeeper, AiShooter, type Difficulty } from '../duel/ai';
 import { aimFromPad, Duel, type Aim, type DuelConfig, type DuelEvent } from '../duel/duel';
@@ -44,9 +44,11 @@ import type { ViewLens } from '../view';
 import { estimateSave, evaluateCharge, keeperIdealU, planShot, resolveShot, type AimSide, type KeeperTuning, type ShotMode, type ShotPlan } from '../shooting/model';
 import { ballAt, goalVelocity, keepInNet, POOL_WALL } from '../shooting/trajectory';
 import { Brain, type BrainAction } from './brain';
-import { CentreDuel, type DuelView, type Side3, type Strength } from './centre';
+import { CentreDuel, type DuelView, type Side3, type Stance, type Strength } from './centre';
+import { planFor, Scout, STYLE_KEY, tacticOf, type DefencePlan, type Habit, type Tactic } from './defence';
 import { rest, speedFactor, stepEnergy, tiredBar } from './energy';
 import { MatchInput, type ControlContext, type MatchIntent } from './input';
+import { PlayBook } from './plays';
 import { assignMarks, bestMatching, countAdvantage } from './roles';
 import {
   emptyStats,
@@ -55,6 +57,8 @@ import {
   type MatchEvent,
   type MatchPhase,
   type MatchTuning,
+  type CentreStance,
+  type DefenceView,
   type PadMode,
   type PossessionReason,
   type SetPiece,
@@ -117,6 +121,8 @@ export interface MatchSideSetup {
   human: boolean;
   /** Substitutes, for players sent off for the rest of the match (changes arrive in F5). */
   bench?: Player[];
+  /** How it defends (GDD-II §4); without it, the one that goes with the team's style. */
+  tactic?: Tactic;
 }
 
 export interface MatchSetup {
@@ -155,6 +161,13 @@ export interface MatchSetup {
   training?: { slots: Slot[]; marking: Slot[]; gullible?: number };
   /** Man-up lab: we attack 6 against 5 ('attack') or defend 5 against 6 ('defend'), over and over. */
   manUp?: 'attack' | 'defend';
+  /**
+   * Defence lab: they attack us six against six, over and over. `sure` (the lessons): what is done
+   * in time always works, and they show the ball every time. What is taught cannot depend on luck.
+   */
+  defend?: { sure?: boolean };
+  /** Plays the rivals bring from home (data/jugadas.json); without them they only improvise. */
+  plays?: PlaysData;
   /** The rulebook (data/reglas.json). */
   rules: RulesData;
   /** The referee of the match and how referees whistle (data/tuning.json → arbitro). */
@@ -173,7 +186,10 @@ interface Side {
   keeperBody: KeeperBody;
   attacks: Goal;
   defends: Goal;
-  defenseStyle: DefenseStyle;
+  /** How it defends now, the numbers that come out of it, and what it remembers of the other team's attacks. */
+  tactic: Tactic;
+  plan: DefencePlan;
+  scout: Scout;
   brain: Brain;
   /** Swim-off: extra speed from mashing HABILIDAD. */
   sprintBonus: number;
@@ -211,9 +227,16 @@ interface HumanDefence {
   burstReady: number;
   anticipateUntil: number;
   anticipateReady: number;
-  blockUntil: number;
+  /** He has gone up to block: up until `jumpUntil`, and in nobody's way until `fallUntil`. */
+  jumpUntil: number;
+  fallUntil: number;
   stealReady: number;
-  beatenUntil: number;
+  /** HABILIDAD pressed (and nothing done with it yet): a hair early still counts as in time. */
+  pressedAt: number;
+  /** How the player has told him to mark their centre, for the rest of this attack. */
+  stance: CentreStance | null;
+  /** He is saying it right now (the pad is held): once he lets go the control follows the ball again. */
+  told: boolean;
   contact: { on: Swimmer; start: number; held: boolean; until: number; checks: number; nextCheck: number; urgent: boolean } | null;
 }
 
@@ -347,6 +370,24 @@ export class Match {
   /** The shot being taken was blocked by this field player (for corner or goal throw). */
   private lastBlocker: Swimmer | null = null;
   private readonly fouls: Rng;
+  /** Whether a pass is shown before it leaves. */
+  private readonly tells: Rng;
+  /** A rival getting a pass ready with the arm up: the moment to steal it (only against a human). */
+  private windup: { passer: Swimmer; to: Swimmer; start: number; at: number } | null = null;
+  /** Two on the ball: `helper` has left `free` alone to come. */
+  private help: { helper: Swimmer; on: Swimmer; free: Swimmer | null; called: boolean; until: number } | null = null;
+  /** Who had gone to help when the ball left: he takes a moment to turn back to his man. */
+  private late: { who: Swimmer; until: number } | null = null;
+  /** 0–1: how often the player has put a man in front of their centre lately. */
+  private fronting = 0;
+  /** When the team-mate who doubles their centre sets off by himself. */
+  private helpAt = -1;
+  /** Who got the ball in the middle of his drive (what he shoots counts as one). */
+  private cameFromDrive: Swimmer | null = null;
+  /** There has been a shot in this attack. */
+  private shotTaken = false;
+  /** 0–1: how often the player who defends goes up to block. */
+  private jumpy = 0;
   private readonly human: HumanDefence = {
     swim: null,
     manual: false,
@@ -354,17 +395,21 @@ export class Match {
     burstReady: 0,
     anticipateUntil: 0,
     anticipateReady: 0,
-    blockUntil: 0,
+    jumpUntil: 0,
+    fallUntil: 0,
     stealReady: 0,
-    beatenUntil: 0,
+    pressedAt: -Infinity,
+    stance: null,
+    told: false,
     contact: null,
   };
 
   constructor(readonly setup: MatchSetup) {
     this.t = setup.tuning;
     this.m = setup.match;
-    this.input = new MatchInput(this.t.control, setup.tapMs);
-    this.centre = new CentreDuel(this.t.boya, setup.rng);
+    this.input = new MatchInput(this.t.control, setup.tapMs, this.m.aviso.mantener * 1000);
+    this.centre = new CentreDuel(this.t.boya, setup.rng, this.m.ayuda.giro);
+    this.tells = setup.rng.fork('aviso');
     this.xg = setup.rng.fork('xg');
     this.fouls = setup.rng.fork('faltas');
     this.referee = new Referee(setup.referee, setup.refereeTuning, setup.rules.modoTarjetas, setup.rules.tarjetas.amarillasParaRoja, setup.rng.fork('arbitro'));
@@ -375,6 +420,8 @@ export class Match {
       const side = index as TeamSide;
       const keeper = makeSwimmer(s.keeper, side, true, this.t);
       const defends = goals[(1 - index) as TeamSide];
+      const tactic = s.tactic ?? tacticOf(s.team.style, this.m);
+      const book = new PlayBook(setup.plays?.jugadas ?? [], this.m.caracter[STYLE_KEY[s.team.style ?? 'balanced']].jugadas, this.m.ia.jugadas, setup.rng.fork(`jugadas-${index}`));
       return {
         index: side,
         team: s.team,
@@ -390,8 +437,10 @@ export class Match {
         ),
         attacks: goals[side],
         defends,
-        defenseStyle: s.team.style === 'defensive' ? 'zone' : 'press',
-        brain: new Brain(setup.rng.fork(`brain-${index}`), this.m, this.t.pase, setup.shot, s.team.style, setup.difficulty),
+        tactic,
+        plan: planFor(tactic, null, this.m),
+        scout: new Scout(this.m.adaptacion),
+        brain: new Brain(setup.rng.fork(`brain-${index}`), this.m, this.t.pase, setup.shot, s.team.style, setup.difficulty, book),
         sprintBonus: 0,
         bench: (s.bench ?? []).map((p) => {
           const b = makeSwimmer(p, side, false, this.t);
@@ -421,7 +470,7 @@ export class Match {
     this.timeouts = [setup.rules.partido.tiemposMuertos, setup.rules.partido.tiemposMuertos];
     if (setup.training) this.startAttack([]);
     else if (setup.counter) this.startCounter([]);
-    else if (setup.manUp) this.startManUp([]);
+    else if (setup.manUp || setup.defend) this.startManUp([]);
     else this.startPeriod([]);
   }
 
@@ -439,7 +488,7 @@ export class Match {
   }
 
   private get lab(): boolean {
-    return this.setup.counter !== undefined || this.setup.manUp !== undefined || this.training;
+    return this.setup.counter !== undefined || this.setup.manUp !== undefined || this.setup.defend !== undefined || this.training;
   }
 
   private get training(): boolean {
@@ -452,7 +501,7 @@ export class Match {
 
   /**
    * Man-up lab: a set attack with one of the defenders already sent off, from the free throw
-   * that follows the exclusion.
+   * that follows the exclusion. The defence lab is the same with everybody in the water.
    */
   private startManUp(events: MatchEvent[]): void {
     this.counterResetAt = -1;
@@ -474,11 +523,16 @@ export class Match {
     this.shotClock = this.setup.possession.first;
     this.assignSlots(att.field);
     for (const a of att.field) this.place(a, this.slotAt(a.slot ?? 'cierre', att), angleTo(a.pos, goal));
-    def.field.forEach((d, i) => this.place(d, fromGoal(goal, 3 + (i % 3) * 1.4, (i % 2 === 0 ? 1 : -1) * (1 + i * 0.8)), angleTo(goal, fromGoal(goal, 6, 0))));
+    def.field.forEach((d, i) => {
+      // Everybody in the water: each one already inside his man.
+      const own = this.setup.defend ? att.field[i] : undefined;
+      this.place(d, own ? insidePoint(own.pos, goal, this.t.defensa.distancia) : fromGoal(goal, 3 + (i % 3) * 1.4, (i % 2 === 0 ? 1 : -1) * (1 + i * 0.8)), angleTo(goal, fromGoal(goal, 6, 0)));
+    });
     const holder = att.field.find((a) => a.slot === 'cierre') ?? (att.field[0] as Swimmer);
     this.giveBall(attIndex, holder, 'restart', events);
     this.clock = Math.max(this.clock, 60);
     this.setPhase('positional', events);
+    if (this.setup.defend) return;
     // The defender nearest the ball goes out, and the attack restarts with a free throw.
     const offender = [...def.field].sort((a, b) => dist(a.pos, holder.pos) - dist(b.pos, holder.pos))[0];
     if (offender) {
@@ -622,6 +676,39 @@ export class Match {
     };
   }
 
+  /** What there is to see in defence: the ball shown, who has gone to help and who is left alone. */
+  get defence(): DefenceView {
+    const w = this.windup && this.ball.holder === this.windup.passer ? this.windup : null;
+    const sel = this.selected;
+    const rival = sel !== null && this.charging !== null && this.charging.shooter.team !== sel.team ? this.charging : null;
+    return {
+      shown: w ? { who: w.passer, left: clamp((w.at - this.time) / Math.max(0.01, w.at - w.start), 0, 1), near: sel !== null && dist(sel.pos, w.passer.pos) < this.m.defensa.robo.distancia } : null,
+      jump:
+        rival !== null && rival.time >= 0 && sel !== null && dist(sel.pos, rival.shooter.pos) < this.m.defensa.bloqueo.distancia && this.time >= this.human.fallUntil
+          ? { now: rival.charge >= this.setup.shot.zonaOptimaCentro - this.m.defensa.bloqueo.avisa }
+          : null,
+      help: this.help ? { helper: this.help.helper, on: this.help.on, free: this.help.free } : null,
+      stance: this.human.stance,
+    };
+  }
+
+  /** The tactic a team is defending with now. */
+  tacticOf(team: TeamSide): Tactic {
+    return this.sides[team].tactic;
+  }
+
+  /** What a team does without the ball right now (tests, debug). */
+  planOf(team: TeamSide): Readonly<DefencePlan> {
+    return this.sides[team].plan;
+  }
+
+  /** From the bench or a time-out: another way to defend, from now on. */
+  setTactic(team: TeamSide, tactic: Tactic): void {
+    const side = this.sides[team];
+    side.tactic = tactic;
+    side.plan = planFor(tactic, side.human ? null : side.scout.levels, this.m);
+  }
+
   /** The swimmer the human controls (ring in the water). */
   get controlled(): Swimmer | null {
     const p = this.penalty;
@@ -693,7 +780,13 @@ export class Match {
       contact: contact !== null && (contact.on === s || s === this.selected),
     });
     for (const side of this.sides) {
-      for (const s of side.field) stepEnergy(s, exerting(s), DT, e);
+      // Some ways of defending cost more legs than others.
+      const effort = this.phase === 'positional' && side === this.defendingSide ? side.plan.energy : 1;
+      for (const s of side.field) {
+        const before = s.energy;
+        stepEnergy(s, exerting(s), DT, e);
+        if (effort !== 1 && s.energy < before) s.energy = Math.max(0, before - (before - s.energy) * effort);
+      }
       for (const ex of side.out) stepEnergy(ex.swimmer, exerting(ex.swimmer), DT, e);
       for (const s of side.bench) rest(s, e.recuperacion.banquillo * DT, e);
       if (!side.human) continue;
@@ -965,6 +1058,8 @@ export class Match {
       if (this.charging) this.padMode = 'aim';
       else if (context === 'attack' && this.ball.holder && this.atPost(this.ball.holder)) this.padMode = 'centre';
     }
+    // The one on their centre: the pad says how he plays him.
+    if (context === 'defend' && this.phase === 'positional' && this.boya !== null && this.selected?.mark === this.boya) this.padMode = 'marker';
     if (this.phase === 'penalty' && this.penalty) {
       this.padMode = this.sides[this.penalty.side].human ? 'shoot' : this.sides[(1 - this.penalty.side) as TeamSide].human ? 'save' : 'none';
     }
@@ -1069,6 +1164,8 @@ export class Match {
           this.phase === 'goal' ||
           this.pendingRestart !== null ||
           (this.phase !== 'setPiece' && shortSide.out.length === 0 && this.manUpOf(this.sides[attIndex]) <= 0);
+      } else if (this.setup.defend) {
+        over = this.possession !== 1 || this.phase === 'goal' || this.pendingRestart !== null;
       } else {
         over = this.possession === 1 || this.phase === 'goal' || this.phase === 'setPiece' || this.pendingRestart !== null;
       }
@@ -1076,7 +1173,7 @@ export class Match {
       return;
     }
     if (this.time >= this.counterResetAt) {
-      if (this.setup.manUp) this.startManUp(events);
+      if (this.setup.manUp || this.setup.defend) this.startManUp(events);
       else this.startCounter(events);
     }
   }
@@ -1197,6 +1294,10 @@ export class Match {
     this.directUntil = -1;
     this.areaTime.clear();
     this.lastBlocker = null;
+    this.windup = null;
+    this.clearHelp();
+    this.cameFromDrive = null;
+    this.human.stance = null;
     for (const side of this.sides) side.brain.reset();
   }
 
@@ -1278,6 +1379,8 @@ export class Match {
     taker = this.makeChanges(events).get(taker) ?? taker;
     this.pendingRestart = null;
     this.charging = null;
+    this.windup = null;
+    this.clearHelp();
     this.drives.clear();
     this.buffer = null;
     this.preview = null;
@@ -1381,7 +1484,7 @@ export class Match {
       this.directUntil = -1;
       this.possessionSince = this.time;
       // Lost in open play (stolen, cut out, a rebound): caught on the wrong foot for a moment.
-      this.caughtOutUntil = ['steal', 'intercept', 'loose', 'block', 'save'].includes(reason) ? this.time + this.m.transicion.reaccionPerdida : -1;
+      this.caughtOutUntil = ['steal', 'intercept', 'loose', 'block', 'save'].includes(reason) ? this.time + this.m.transicion.reaccionPerdida + this.sides[side].plan.start : -1;
       this.shotClock = this.setup.possession.first;
       this.drives.clear();
       this.charging = null;
@@ -1392,7 +1495,16 @@ export class Match {
       this.advantage = null;
         this.settleSince = -1;
       this.advantageSince = -1;
+      // What they had called worked, or it did not; and the ones who defend now get ready for them.
+      this.sides[(1 - side) as TeamSide].brain.learn(this.shotTaken ? 'shot' : 'lost');
+      this.shotTaken = false;
+      if (this.sides[side].human) this.fronting = this.human.stance === 'front' ? Math.min(1, this.fronting + 0.34) : this.fronting * 0.7;
+      this.windup = null;
+      this.clearHelp();
+      this.cameFromDrive = null;
+      this.human.stance = null;
       for (const s of this.sides) s.brain.reset();
+      this.getReady(this.sides[(1 - side) as TeamSide], events);
       // The excluded players of the team that gets the ball may come back (WP 10.5.2.3).
       this.endExclusions(side, 'possession', events);
       this.assignSlots(this.sides[side].field);
@@ -1516,6 +1628,7 @@ export class Match {
     this.keepOutOfGoalArea();
     this.humanDefence(events);
     if (this.phase !== 'transition' && this.phase !== 'positional') return;
+    this.stepHelp(events);
     this.aiContacts(events);
     if (this.phase !== 'transition' && this.phase !== 'positional') return;
     this.checkGoalArea(events);
@@ -1539,7 +1652,7 @@ export class Match {
       att.field
         .filter((a) => a !== holder && toGoal(goal, a.pos).distance < ballDistance - 1)
         .sort((a, b) => toGoal(goal, a.pos).distance - toGoal(goal, b.pos).distance)
-        .slice(0, tr.primeraOleada),
+        .slice(0, att.plan.wave),
     );
     for (const a of att.field) {
       a.rise = a === this.charging?.shooter ? a.rise : Math.max(0, a.rise - DT * 2.5);
@@ -1612,7 +1725,7 @@ export class Match {
     const ballXY = { x: this.ball.pos.x, y: this.ball.pos.y };
     const flight = this.ball.flight?.kind === 'pass' ? this.ball.flight : null;
     for (const a of att.field) {
-      if (a !== this.charging?.shooter) a.rise = Math.max(0, a.rise - DT * 2.5);
+      if (a !== this.charging?.shooter && a !== this.windup?.passer) a.rise = Math.max(0, a.rise - DT * 2.5);
       a.struggle = Math.max(0, a.struggle - DT * 3);
       if (a === holder) {
         this.holderMove(a, false);
@@ -1645,13 +1758,23 @@ export class Match {
       this.updateArm(d);
       d.struggle = Math.max(0, d.struggle - DT * 3);
       if (this.chaseLoose(d)) continue;
+      if (this.help?.helper === d) {
+        this.goHelp(d, this.help.on);
+        continue;
+      }
+      if (this.late?.who === d && this.time < this.late.until) {
+        d.target = { x: d.pos.x + d.vel.x * 0.4, y: d.pos.y + d.vel.y * 0.4 };
+        d.speedScale = 0.35;
+        d.desiredFacing = angleTo(d.pos, ballXY);
+        continue;
+      }
       if (flight && flight.interceptor === d) {
         d.target = { x: flight.from.x + (flight.to.x - flight.from.x) * flight.endAt, y: flight.from.y + (flight.to.y - flight.from.y) * flight.endAt };
         d.speedScale = 1.3;
       } else if (short && this.zones.has(d)) {
         this.zoneDefence(d, att, holder, ballXY);
       } else if (!driveDefenders.has(d)) {
-        this.markTarget(d, att.attacks, def.defenseStyle, holder, ballXY);
+        this.markTarget(d, att.attacks, def.plan, holder, ballXY);
       }
     }
   }
@@ -1755,7 +1878,7 @@ export class Match {
     a.speedScale = dist(a.pos, target) > this.m.transicion.lejosDelPuesto ? 1 : this.t.nado.zona;
   }
 
-  private markTarget(d: Swimmer, goal: Goal, style: DefenseStyle, holder: Swimmer | null, ballXY: Vec2): void {
+  private markTarget(d: Swimmer, goal: Goal, plan: DefencePlan, holder: Swimmer | null, ballXY: Vec2): void {
     const m = d.mark;
     const t = this.t.defensa;
     d.speedScale = 0.85;
@@ -1796,9 +1919,9 @@ export class Match {
       d.target = { x: m.pos.x + Math.cos(angle) * distance, y: m.pos.y + Math.sin(angle) * distance };
       return;
     }
-    let target = insidePoint(m.pos, goal, m === holder ? t.distanciaPoseedor : t.distancia);
-    const sag = style === 'zone' ? t.hundimiento.zona : t.hundimiento.presion;
+    const { sag } = plan;
     const perimeter = m.slot === 'lateralIzq' || m.slot === 'lateralDer' || m.slot === 'cierre';
+    let target = insidePoint(m.pos, goal, (m === holder ? t.distanciaPoseedor : t.distancia) * plan.distance + (perimeter ? plan.loose : 0));
     if (boya && m !== holder && perimeter && sag > 0) target = lerp2(target, add(boya.pos, dir(boya.pos, ballXY), 1.2), sag);
     // A man still swimming in is picked up at the pick-up line, not met out there.
     const out = toGoal(goal, target);
@@ -1820,9 +1943,10 @@ export class Match {
     // Short-handed, the one on the ball keeps the arm up against a shooter within range.
     const holder = this.ball.holder;
     if (!up && d === this.presser && holder && toGoal(this.sides[holder.team].attacks, holder.pos).distance < 7.5) up = true;
-    if (d === this.selected && this.time < this.human.blockUntil) {
-      d.armUp = 1;
-      d.rise = 0.4;
+    if (d === this.selected && this.time < this.human.fallUntil) {
+      // Up he goes; if the ball does not come then, down again and out of it for a moment.
+      d.armUp = this.time < this.human.jumpUntil ? 1 : Math.max(0, d.armUp - 7 * DT);
+      d.rise = d.armUp * 0.85;
       return;
     }
     if (this.time < d.fooledUntil) {
@@ -1967,6 +2091,19 @@ export class Match {
         case 'skillTap':
           if (context === 'carry' && holder && !this.charging) this.skill(holder, events);
           else if (context === 'defend') this.defenceSkill(events);
+          this.human.pressedAt = -Infinity;
+          break;
+        case 'skillDown':
+          // In time to steal or to block: now, not when he lets go.
+          if (this.defenceNow(events)) this.input.consumeSkill();
+          else this.human.pressedAt = this.time;
+          break;
+        case 'helpStart':
+          this.human.pressedAt = -Infinity;
+          this.callHelp(events);
+          break;
+        case 'helpEnd':
+          if (this.help?.called) this.clearHelp();
           break;
         case 'shotStart':
           if (holder && !holder.keeper) this.startCharge(holder, null, events, this.onTime(holder, this.time));
@@ -2020,8 +2157,11 @@ export class Match {
     const holder = this.ball.holder;
     if (holder !== this.lastHolder) {
       this.lastHolder = holder;
-      h.manual = false;
+      // The one on their centre is kept until the player has said how to play him: the ball goes round
+      // faster than anybody can do that.
+      if (!(h.manual && this.boya !== null && this.selected?.mark === this.boya && !h.told)) h.manual = false;
     }
+    if (h.told && !h.swim) h.told = h.manual = false;
     // Auto: in a set defence, the one marking the ball; otherwise the nearest to the ball.
     if (!this.selected || this.selected.team !== our.index || (this.setup.autoSwitch && !h.manual && !h.swim)) {
       const marker = holder && holder.team !== our.index && this.phase === 'positional' ? our.field.find((d) => d.mark === holder) : undefined;
@@ -2033,7 +2173,9 @@ export class Match {
     }
     const sel = this.selected;
     if (!sel) return;
-    if (h.swim) {
+    if (h.swim && this.phase === 'positional' && !this.ball.free && this.boya !== null && sel.mark === this.boya) {
+      this.takeStance(sel, this.boya, h.swim, events);
+    } else if (h.swim) {
       if (this.phase === 'positional' && !this.ball.free) {
         // A nudge from where the AI would put them: help, float on the centre, close a lane.
         sel.target = add(sel.target, h.swim, this.m.defensa.empujon);
@@ -2046,7 +2188,6 @@ export class Match {
     }
     const d = this.m.defensa;
     if (this.time < h.burstUntil) sel.speedPenalty *= d.aceleron.factor;
-    if (this.time < h.beatenUntil) sel.speedPenalty *= 0.5;
     if (this.time < h.anticipateUntil) sel.anticipation = 1;
     const c = h.contact;
     if (c) {
@@ -2107,45 +2248,200 @@ export class Match {
     events.push({ type: 'switch', to: best, manual: true });
   }
 
-  /** HABILIDAD in defence: burst on the break; steal, block or read the lane in a set defence. */
-  private defenceSkill(events: MatchEvent[]): void {
+  /**
+   * HABILIDAD in defence, the instant it is pressed: what depends on the moment. The burst on the
+   * break, the jump at a shot, and the steal while the ball is being shown. True if it did something.
+   */
+  private defenceNow(events: MatchEvent[]): boolean {
     const sel = this.selected;
-    if (!sel) return;
+    if (!sel) return false;
     const h = this.human;
     const d = this.m.defensa;
-    const holder = this.ball.holder;
     if (this.phase === 'transition' || this.ball.free) {
-      if (this.time < h.burstReady) return;
-      h.burstUntil = this.time + d.aceleron.duracion;
-      h.burstReady = this.time + d.aceleron.enfriamiento;
-      events.push({ type: 'burst', who: sel });
-      return;
-    }
-    if (holder && holder.team !== sel.team && !holder.keeper && dist(sel.pos, holder.pos) < d.robo.distancia) {
-      if (this.time < h.stealReady) return;
-      h.stealReady = this.time + d.robo.enfriamiento;
-      let p = d.robo.base + d.robo.escala * sigmoid(d.robo.pendiente * (barFactor(sel.player.stats.defense) - barFactor(this.skillOf(holder))));
-      if (this.time < holder.protectUntil) p *= 0.3;
-      const won = this.setup.rng.chance(p * stealFactor(holder, this.t));
-      events.push({ type: 'stealTry', by: sel, won });
-      if (won) this.steal(sel, holder, events);
-      else {
-        // Missed: left behind, and the attacker gets away.
-        h.beatenUntil = this.time + d.robo.castigo;
-        holder.protectUntil = this.time + 0.6;
+      if (this.time >= h.burstReady) {
+        h.burstUntil = this.time + d.aceleron.duracion;
+        h.burstReady = this.time + d.aceleron.enfriamiento;
+        events.push({ type: 'burst', who: sel });
       }
-      return;
+      return true;
     }
     const c = this.charging;
     if (c && c.shooter.team !== sel.team && dist(sel.pos, c.shooter.pos) < d.bloqueo.distancia) {
-      h.blockUntil = this.time + d.bloqueo.duracion;
+      if (this.time < h.fallUntil) return true;
+      h.jumpUntil = this.time + d.bloqueo.ventana;
+      h.fallUntil = h.jumpUntil + d.bloqueo.caida;
+      this.jumpy = Math.min(1, this.jumpy + 0.34);
       events.push({ type: 'blockTry', by: sel });
+      return true;
+    }
+    if (!this.windup) return false;
+    if (dist(sel.pos, this.windup.passer.pos) < d.robo.distancia) this.trySteal(sel, this.windup.passer, true, events);
+    else this.readLane(sel, events);
+    return true;
+  }
+
+  /** HABILIDAD in a set defence with nothing to time: a steal at random next to the ball, or reading the lane. */
+  private defenceSkill(events: MatchEvent[]): void {
+    const sel = this.selected;
+    if (!sel) return;
+    const holder = this.ball.holder;
+    if (this.phase === 'transition' || this.ball.free) return;
+    if (holder && holder.team !== sel.team && !holder.keeper && dist(sel.pos, holder.pos) < this.m.defensa.robo.distancia) this.trySteal(sel, holder, false, events);
+    else this.readLane(sel, events);
+  }
+
+  /**
+   * He goes for the ball. While it is being shown it often comes off, and if not nothing is lost;
+   * out of time he hardly ever gets it, and he is left behind for the other to take advantage.
+   */
+  private trySteal(sel: Swimmer, holder: Swimmer, onTime: boolean, events: MatchEvent[]): void {
+    const h = this.human;
+    const r = this.m.defensa.robo;
+    if (this.time < h.stealReady) return;
+    h.stealReady = this.time + r.enfriamiento;
+    const odds = onTime ? r.aTiempo : r.pronto;
+    let p = (odds.base + odds.escala * sigmoid(r.pendiente * (barFactor(sel.player.stats.defense) - barFactor(this.skillOf(holder))))) * stealFactor(holder, this.t);
+    if (this.time < holder.protectUntil) p *= 0.3;
+    if (onTime && this.setup.defend?.sure) p = 1;
+    const won = this.setup.rng.chance(p);
+    events.push({ type: 'stealTry', by: sel, won, onTime });
+    if (won) {
+      this.steal(sel, holder, events);
       return;
     }
+    holder.protectUntil = this.time + 0.6;
+    if (onTime) return;
+    // Missed: left behind, and the attacker has a moment without anybody on him.
+    sel.fooledUntil = this.time + r.castigo;
+    if (!this.atPost(holder)) {
+      const goal = this.sides[holder.team].attacks;
+      holder.burstDir = dir(holder.pos, goal);
+      holder.burstUntil = this.time + r.seVa.segundos;
+      holder.vel = add(holder.vel, holder.burstDir, this.t.escapada.impulso * 0.6);
+      events.push({ type: 'escape', who: holder });
+    }
+    this.sides[holder.team].brain.hurry(this.time + r.seVa.tira);
+  }
+
+  private readLane(sel: Swimmer, events: MatchEvent[]): void {
+    const h = this.human;
+    const a = this.m.defensa.anticipacion;
     if (this.time < h.anticipateReady) return;
-    h.anticipateUntil = this.time + d.anticipacion.duracion;
-    h.anticipateReady = this.time + d.anticipacion.enfriamiento;
+    h.anticipateUntil = this.time + a.duracion;
+    h.anticipateReady = this.time + a.enfriamiento;
     events.push({ type: 'anticipate', by: sel });
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Two on the ball, the centre's marker and what a defence learns (GDD-II §4)
+  // ------------------------------------------------------------------------------------------
+
+  private clearHelp(): void {
+    this.help = null;
+    this.helpAt = -1;
+    this.centre.doubled = false;
+  }
+
+  /** HABILIDAD held in defence: whoever is nearest leaves his man and goes to the one with the ball. */
+  private callHelp(events: MatchEvent[]): void {
+    const our = this.sides.find((s) => s.human);
+    const holder = this.ball.holder;
+    if (!our || this.phase !== 'positional' || !holder || holder.team === our.index || holder.keeper || this.zones.size > 0) return;
+    if (!this.startHelp(our, holder, true, events)) events.push({ type: 'noReceiver', at: { ...holder.pos } });
+  }
+
+  private startHelp(def: Side, on: Swimmer, called: boolean, events: MatchEvent[]): boolean {
+    if (this.help) return false;
+    const busy = new Set([...this.drives.values()].map((d) => d.defender));
+    const boya = this.boya;
+    let helper: Swimmer | null = null;
+    let best = this.m.ayuda.sale;
+    for (const d of def.field) {
+      if (d.mark === on || busy.has(d) || this.time < d.fooledUntil) continue;
+      // Their centre is not left alone if anybody else can go; nor does the player lose the one he is moving.
+      const cost = dist(d.pos, on.pos) + (d.mark !== null && d.mark === boya ? 2.5 : 0) + (d === this.selected && def.human ? 1.5 : 0);
+      if (cost < best) {
+        best = cost;
+        helper = d;
+      }
+    }
+    if (!helper) return false;
+    this.help = { helper, on, free: helper.mark, called, until: this.time + (called ? Infinity : 2.5) };
+    this.helpAt = -1;
+    events.push({ type: 'help', helper, on, free: helper.mark, called });
+    return true;
+  }
+
+  /** The one who helps swims flat out to the ball, on the side he comes from. */
+  private goHelp(d: Swimmer, on: Swimmer): void {
+    const a = this.m.ayuda;
+    d.target = add(on.pos, dir(on.pos, d.pos), a.distancia);
+    d.speedScale = 1;
+    d.speedPenalty *= a.velocidad;
+    d.desiredFacing = angleTo(d.pos, on.pos);
+  }
+
+  /** Both of them are on him already. */
+  private doubled(holder: Swimmer | null): boolean {
+    return this.help !== null && this.help.on === holder && dist(this.help.helper.pos, this.help.on.pos) <= this.m.ayuda.alcance;
+  }
+
+  private stepHelp(events: MatchEvent[]): void {
+    const holder = this.ball.holder;
+    const help = this.help;
+    if (help && (help.on !== holder || this.time > help.until)) this.clearHelp();
+    const def = this.defendingSide;
+    if (this.helpAt >= 0 && this.time >= this.helpAt) {
+      this.helpAt = -1;
+      if (def && holder && holder === this.boya && this.zones.size === 0) this.startHelp(def, holder, false, events);
+    }
+    this.centre.doubled = holder !== null && holder === this.boya && this.doubled(holder);
+  }
+
+  /** The pad held with the one on their centre: in front of him, behind him, or on one side. */
+  private takeStance(sel: Swimmer, boya: Swimmer, swim: Vec2, events: MatchEvent[]): void {
+    const inwards = dot(norm(swim), dir(boya.pos, this.sides[sel.team].defends));
+    const stance: CentreStance = inwards > 0.5 ? 'behind' : inwards < -0.5 ? 'front' : swim.y > 0 ? 1 : -1;
+    this.human.told = true;
+    if (stance === this.human.stance) return;
+    this.human.stance = stance;
+    events.push({ type: 'stance', by: sel, stance });
+  }
+
+  /** How the one marking the centre plays him: what the player has said, or the team's plan. */
+  private stanceNow(): Stance | null {
+    const def = this.defendingSide;
+    if (!def) return null;
+    const p = this.m.defensa.postura;
+    const said = def.human ? this.human.stance : null;
+    if (said === 'front') return { post: p.delante, pace: p.ritmo, side: 0 };
+    if (said === 'behind') return { post: p.detras, pace: p.ritmo, side: 0, tight: { turn: p.pegado.giro, hold: p.pegado.sujeta } };
+    if (said !== null) return { post: p.lado, pace: p.ritmo, side: said };
+    const { front } = def.plan;
+    return front === 0 ? null : { post: -front, pace: p.ritmo * 0.5 * Math.abs(front), side: null };
+  }
+
+  /** The ball has changed hands: whoever defends now takes what he has learnt into account, and the score. */
+  private getReady(def: Side, events: MatchEvent[]): void {
+    if (def.human) return;
+    const now = this.m.momento;
+    const behind = this.score[(1 - def.index) as TeamSide] - this.score[def.index];
+    const last = !this.lab && this.period === this.setup.periods && this.clock < now.ultimos;
+    const usual = this.setup.sides[def.index].tactic ?? tacticOf(def.team.style, this.m);
+    const tactic: Tactic = last && behind >= now.diferencia ? 'press' : last && behind <= -now.diferencia ? 'zone' : usual;
+    if (tactic !== def.tactic) {
+      def.tactic = tactic;
+      events.push({ type: 'tactic', side: def.index, tactic });
+    }
+    def.plan = planFor(tactic, def.scout.levels, this.m);
+  }
+
+  /** What an attack has gone for, for the defence to remember. */
+  private noteHabit(attacker: TeamSide, habit: Habit, events: MatchEvent[]): void {
+    const def = this.sides[(1 - attacker) as TeamSide];
+    def.scout.note(habit);
+    const news = def.scout.news();
+    if (news) events.push({ type: 'adapt', side: def.index, to: news });
   }
 
   /** TIRO in defence: contact with the nearest attacker (sanctions arrive in F4). */
@@ -2203,6 +2499,10 @@ export class Match {
     const att = this.attackingSide;
     const holder = this.ball.holder;
     if (!att || !holder || holder.team !== att.index || this.charging) return;
+    if (this.windup) {
+      this.stepWindup(this.windup, holder, events);
+      return;
+    }
     const humanHolder = att.human;
     // A human side only gets help from the AI with its keeper (if the player waits) and slow throws.
     if (humanHolder) {
@@ -2219,17 +2519,27 @@ export class Match {
       shotClock: this.shotClock,
       drivesActive: this.drives.size,
       keeperU: keeper.u,
-      goalChance: (s) => this.goalChance(s),
+      // In the lesson they shoot at the slightest chance, so there is something to block.
+      goalChance: (s) => this.goalChance(s) * (this.setup.defend?.sure ? this.m.aviso.leccionTira : 1),
       advantage: this.advantage !== null,
       mustPass: this.mustPass === holder || holder.keeper,
       directShot: this.noShot === holder && this.time < this.directUntil,
       manUp: this.manUpOf(att) > 0,
+      doubled: this.doubled(holder),
+      jumpy: this.sides[(1 - att.index) as TeamSide].human ? this.jumpy : 0,
+      teaching: this.setup.defend?.sure === true,
+      fronting: this.sides[(1 - att.index) as TeamSide].human ? this.fronting : 0,
       centreReady: this.boya !== null && this.atPost(this.boya),
       post: this.atPost(holder) ? this.centre : null,
     });
+    if (att.brain.called) {
+      events.push({ type: 'play', side: att.index, id: att.brain.called.id, name: att.brain.called.nombre });
+      att.brain.called = null;
+    }
     switch (action.type) {
       case 'pass':
-        this.launchPass(holder, action.to, events);
+        if (this.showsBall(holder)) this.showBall(holder, action.to.receiver, events);
+        else this.launchPass(holder, action.to, events);
         break;
       case 'shoot':
         this.startCharge(holder, { hold: action.hold, side: action.side, mode: action.mode, ...(action.fake ? { fake: action.fake } : {}) }, events);
@@ -2244,6 +2554,41 @@ export class Match {
       case 'none':
         break;
     }
+  }
+
+  /** Against a player, some passes are seen coming (GDD-II §4); the skilful ones hide them better. */
+  private showsBall(holder: Swimmer): boolean {
+    const def = this.sides[(1 - holder.team) as TeamSide];
+    if (!def.human || holder.keeper || this.phase !== 'positional' || this.mustPass === holder) return false;
+    if (this.setup.defend?.sure) return true;
+    const { prob } = this.m.aviso;
+    return this.tells.chance(lerp(prob.max, prob.min, barFactor(this.skillOf(holder))));
+  }
+
+  private showBall(holder: Swimmer, to: Swimmer, events: MatchEvent[]): void {
+    const a = this.m.aviso;
+    const seconds = a.segundos[this.setup.difficulty] * (this.setup.defend?.sure ? 1.5 : 1);
+    this.windup = { passer: holder, to, start: this.time, at: this.time + seconds };
+    events.push({ type: 'windup', who: holder, to });
+    // Pressed a hair before it: that was reading it, not guessing.
+    const sel = this.selected;
+    if (this.time - this.human.pressedAt <= a.antes && sel) {
+      this.human.pressedAt = -Infinity;
+      if (this.defenceNow(events)) this.input.consumeSkill();
+    }
+  }
+
+  private stepWindup(w: NonNullable<Match['windup']>, holder: Swimmer, events: MatchEvent[]): void {
+    if (holder !== w.passer || this.phase !== 'positional') {
+      this.windup = null;
+      return;
+    }
+    const share = (this.time - w.start) / Math.max(0.01, w.at - w.start);
+    holder.rise = Math.max(holder.rise, clamp(share * 2, 0, 0.6));
+    if (this.time < w.at) return;
+    this.windup = null;
+    const pass = evaluatePass(this.passWorld(holder), w.to, this.t.pase);
+    this.launchPass(holder, { ...pass, angleError: 0, score: 0 }, events);
   }
 
   /**
@@ -2264,7 +2609,9 @@ export class Match {
     const keeper = this.sides[(1 - team) as TeamSide].keeperBody;
     const shotT = this.setup.shot;
     const b = this.t.boya.presion;
-    const pressure = this.atPost(shooter) ? lerp(b.rosca.perdida, b.rosca.ganada, (this.post + 1) / 2) : Math.max(this.shotPressure(shooter), shooter.contactPressure);
+    // Fronted and without the ball: if the lob gets to him he will be alone.
+    const over = this.ball.holder !== shooter && this.atPost(shooter) && this.post <= this.t.pase.globo.desde;
+    const pressure = over ? b.ganada : this.atPost(shooter) ? lerp(b.rosca.perdida, b.rosca.ganada, (this.post + 1) / 2) : Math.max(this.shotPressure(shooter), shooter.contactPressure);
     const samples = this.m.ia.muestrasTiro;
     const style = styleOf({ from: shooter.pos, goal, leftHanded: shooter.player.hand === 'left', backToGoal: false, quick: false, sweet: true, side: 1, mode: 'direct', pressure }, shotT.estilos);
     const boost = boostOf(style, shotT.estilos);
@@ -2281,7 +2628,7 @@ export class Match {
       if (plan.landing === 'onTarget') sum += 1 - estimateSave(plan, keeper.profile, { u: keeper.u, set: 1, rushed: this.rushOf(keeper, shooter), surprise: boost.surprise + this.lateness(keeper) }, 'open', this.setup.keeperTuning).probability;
       else if (plan.landing === 'post' || plan.landing === 'bar') sum += shotT.paloYDentro * 0.5;
     }
-    return (sum / samples) * (this.atPost(shooter) && !this.centre.turned ? 1 - this.smothered(shooter) : 1);
+    return (sum / samples) * (this.atPost(shooter) && !this.centre.turned && !over ? 1 - this.smothered(shooter) : 1);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -2362,6 +2709,10 @@ export class Match {
     this.ball.lastTouch = holder;
     holder.holdTime = -1;
     this.centre.release();
+    // To the one who has been left alone: he will not think twice.
+    if (this.help?.free === c.receiver) this.sides[holder.team].brain.free = c.receiver;
+    if (this.help) this.late = { who: this.help.helper, until: this.time + this.m.ayuda.vuelta };
+    this.clearHelp();
     if (holder.keeper) this.sides[holder.team].keeperBody.holding = false;
     if (this.mustPass === holder) this.mustPass = null;
     if (this.noShot === holder) this.noShot = null;
@@ -2417,6 +2768,8 @@ export class Match {
     if (this.drives.has(target) || this.phase !== 'positional') return null;
     const side = this.sides[target.team];
     const drive = startDrive(target, this.defenderOf(target), side.attacks, side.field, this.ball.pos, this.time, this.setup.rng, this.t.entrada);
+    // Right on top of him, or waiting for him: the plan of whoever defends.
+    if (drive.defender) drive.reaction = Math.max(0, drive.reaction + this.sides[(1 - target.team) as TeamSide].plan.reaction);
     this.drives.set(target, drive);
     events.push({ type: 'driveStart', driver: target, destination: drive.destination });
     return drive;
@@ -2472,7 +2825,7 @@ export class Match {
     const defender = this.defenderOf(boya);
     if (!defender || this.time < defender.fooledUntil || dist(defender.pos, boya.pos) > this.m.defensa.contacto.distancia) return 0;
     const s = this.t.boya.presion.sujeta;
-    return lerp(s.perdida, s.ganada, (this.post + 1) / 2);
+    return Math.min(0.9, lerp(s.perdida, s.ganada, (this.post + 1) / 2) + (this.centre.doubled ? this.m.ayuda.sujeta : 0) + (this.centre.stance?.tight?.hold ?? 0));
   }
 
   /** The way across the pool that the pad points to from a player; 0 if it points along it. */
@@ -2541,6 +2894,9 @@ export class Match {
       if (defender) defender.struggle = 1;
     }
     if (c.push && !c.push.choosing) boya.target = add(boya.target, { x: 0, y: 1 }, c.push.side * 0.45);
+    c.stance = this.stanceNow();
+    // Playing in front of him is hard work.
+    if (defender && c.stance !== null && c.stance.post < -0.5 && near) defender.struggle = Math.max(defender.struggle, 0.24);
     if (has && c.holding >= 0 && this.shielding(boya, defender, events)) return;
     const e = c.step(this.time, strength, near);
     if (!e) return;
@@ -2692,14 +3048,14 @@ export class Match {
       // The one a human controls only bites if he had already gone up to block.
       const mine = defender === this.selected && this.sides[other].human;
       const bites = mine
-        ? this.time < this.human.blockUntil
+        ? this.time < this.human.jumpUntil
         : gullible !== undefined
           ? believed >= gullible
           : rng.chance(defenderBites(skill, barFactor(defender.player.stats.defense), believed, fresh, a));
       if (bites) {
         bitten = defender;
         defender.fooledUntil = this.time + a.defensor.segundos;
-        if (mine) this.human.blockUntil = 0;
+        if (mine) this.human.jumpUntil = this.human.fallUntil = 0;
       }
     }
     const keeper = this.sides[other].keeperBody;
@@ -2737,7 +3093,7 @@ export class Match {
     for (const d of this.sides[(1 - shooter.team) as TeamSide].field) {
       const distance = dist(d.pos, shooter.pos);
       // Whoever has gone for the fake is out of it for a moment.
-      if (distance > p.lejos || this.time < d.fooledUntil) continue;
+      if (distance > p.lejos || this.time < d.fooledUntil || this.falling(d)) continue;
       const closeness = clamp(1 - (distance - p.cerca) / (p.lejos - p.cerca), 0, 1);
       const front = dot(dir(shooter.pos, d.pos), towardsGoal);
       pressure = Math.max(pressure, closeness * (front > 0.3 ? 1 : front > -0.3 ? 0.55 : 0.25));
@@ -2747,17 +3103,34 @@ export class Match {
     return pressure;
   }
 
+  /** The player's defender went up too soon: on his way down he is in nobody's way. */
+  private falling(d: Swimmer): boolean {
+    return d === this.selected && this.time >= this.human.jumpUntil && this.time < this.human.fallUntil;
+  }
+
+  /** The player's defender is up right now, just as the ball leaves. */
+  private inTime(d: Swimmer | null): boolean {
+    return d !== null && d === this.selected && this.time < this.human.jumpUntil;
+  }
+
   private releaseShot(events: MatchEvent[]): void {
     const c = this.charging;
     if (!c) return;
     this.charging = null;
     const { shooter } = c;
     const team = shooter.team;
+    this.shotTaken = true;
+    if (this.phase === 'positional') this.noteHabit(team, shooter === this.boya ? 'centre' : shooter === this.cameFromDrive || this.drives.has(shooter) ? 'drive' : 'outside', events);
+    if (this.sides[(1 - team) as TeamSide].human) {
+      if (this.time >= this.human.fallUntil) this.jumpy *= 0.75;
+      else if (this.selected && this.falling(this.selected)) events.push({ type: 'jumpedEarly', by: this.selected });
+    }
     const goal = this.sides[team].attacks;
     const keeper = this.sides[(1 - team) as TeamSide].keeperBody;
     const shotTuning = this.setup.shot;
     const quick = c.time < shotTuning.segundosTiroRapido && c.fakes === 0;
     let pressure = Math.max(this.shotPressure(shooter), shooter.contactPressure);
+    if (this.inTime(this.selected) && this.selected && this.selected.team !== team && dist(this.selected.pos, shooter.pos) < this.t.defensa.bloqueo.distancia) pressure = Math.max(pressure, 0.95);
     const back = this.atPost(shooter) && !this.centre.turned;
     if (this.atPost(shooter)) {
       const b = this.t.boya.presion;
@@ -2795,8 +3168,13 @@ export class Match {
     const blocker = back && rng.chance(this.smothered(shooter)) ? this.defenderOf(shooter) : this.rollBlock(shooter, plan);
     if (blocker) {
       const back = dir(blocker.pos, shooter.pos);
+      const caught = this.inTime(blocker);
+      // Up in time he does more than get in the way: the ball drops next to him, and he is there for it.
+      if (caught) this.human.jumpUntil = this.human.fallUntil = 0;
       this.ball.pos = { x: blocker.pos.x + back.x * 0.35, y: blocker.pos.y + back.y * 0.35, z: 0.9 };
-      this.ball.vel = { x: back.x * rng.range(1.5, 3) + rng.range(-1.5, 1.5), y: back.y * rng.range(1.5, 3) + rng.range(-1.5, 1.5), z: 2 };
+      this.ball.vel = caught
+        ? { x: rng.range(-0.5, 0.5), y: rng.range(-0.5, 0.5), z: 1 }
+        : { x: back.x * rng.range(1.5, 3) + rng.range(-1.5, 1.5), y: back.y * rng.range(1.5, 3) + rng.range(-1.5, 1.5), z: 2 };
       this.ball.free = true;
       this.ball.lastTouch = blocker;
       this.lastBlocker = blocker;
@@ -2825,10 +3203,13 @@ export class Match {
     const goal = this.sides[shooter.team].attacks;
     const aim = { x: goal.x, y: goal.y + plan.arrival.u };
     for (const d of this.sides[(1 - shooter.team) as TeamSide].field) {
-      if (d.armUp < 0.05 || this.time < d.fooledUntil || dist(d.pos, shooter.pos) > b.distancia) continue;
+      if (d.armUp < 0.05 || this.time < d.fooledUntil || this.falling(d) || dist(d.pos, shooter.pos) > b.distancia) continue;
       const along = toSegment(d.pos, shooter.pos, aim);
       if (along.distance > b.pasillo || along.t <= 0) continue;
-      let p = lerp(b.prob.min, b.prob.max, barFactor(d.player.stats.defense)) * d.armUp * (1 - along.distance / b.pasillo);
+      // The player who has gone up just as the ball leaves blocks far more than an arm that happens to be there.
+      const prob = this.inTime(d) ? this.m.defensa.bloqueo.prob : b.prob;
+      if (this.inTime(d) && this.setup.defend?.sure) return d;
+      let p = lerp(prob.min, prob.max, barFactor(d.player.stats.defense)) * d.armUp * (1 - along.distance / b.pasillo);
       if (plan.mode === 'skip') p *= b.factorBote;
       if (this.manUpOf(this.sides[shooter.team]) > 0) p *= this.m.superioridad.bloqueo;
       if (this.setup.rng.chance(p)) return d;
@@ -2913,7 +3294,7 @@ export class Match {
     events.push({ type: 'splash', at: { x: ball.pos.x, y: ball.pos.y }, strength: 0.3 });
   }
 
-  private catchBall(receiver: Swimmer, passType: 'dry' | 'wet' | 'lead' | 'long', from: Vec2, events: MatchEvent[]): void {
+  private catchBall(receiver: Swimmer, passType: PassType, from: Vec2, events: MatchEvent[]): void {
     this.ball.holder = receiver;
     this.ball.free = false;
     this.ball.lastTouch = receiver;
@@ -2927,14 +3308,29 @@ export class Match {
     for (const k of this.keepers) k.reroll(this.setup.rng);
     events.push({ type: 'catch', by: receiver, passType });
     const drive = this.drives.get(receiver);
+    this.cameFromDrive = drive ? receiver : null;
     if (drive) this.finishDrive(drive, drive.phase === 'free' ? 'free' : 'fail', events);
     // Receiving with a defender on him, he may push off: a foul in attack, the ball to the other team.
     if (!receiver.keeper && this.receptionFoul(receiver, events)) {
       this.buffer = null;
       return;
     }
+    const alone = passType === 'lob' && receiver === this.boya;
+    if (alone) {
+      this.centre.alone();
+      events.push({ type: 'alone', boya: receiver });
+    } else if (receiver === this.boya && this.atPost(receiver)) {
+      // The one outside who is nearest may come and double him.
+      const def = this.sides[(1 - receiver.team) as TeamSide];
+      if (this.zones.size === 0 && this.tells.chance(def.plan.help)) this.helpAt = this.time + this.m.ayuda.reaccion;
+    }
     const buffered = this.buffer;
     this.buffer = null;
+    if (!this.sides[receiver.team].human && alone && LIVE.includes(this.phase)) {
+      const keeper = this.sides[(1 - receiver.team) as TeamSide].keeperBody;
+      this.startCharge(receiver, { hold: 0.4 + 0.2 * this.tells.next(), side: keeper.u > 0 ? -1 : 1, mode: 'direct' }, events);
+      return;
+    }
     if (!this.sides[receiver.team].human) {
       this.aiFirstTime(receiver, events);
       return;
@@ -2955,7 +3351,7 @@ export class Match {
   /** The AI hits it first time now and then: when the ball has moved the keeper and there is a chance. */
   private aiFirstTime(receiver: Swimmer, events: MatchEvent[]): void {
     const f = this.m.ia.primeras;
-    if (receiver.keeper || !LIVE.includes(this.phase) || this.setPiece || this.mustPass === receiver || this.noShot === receiver) return;
+    if (receiver.keeper || this.setup.defend?.sure || !LIVE.includes(this.phase) || this.setPiece || this.mustPass === receiver || this.noShot === receiver) return;
     if (this.caught.crossed < f.cruce || !this.fouls.chance(lerp(f.prob.min, f.prob.max, barFactor(this.skillOf(receiver))))) return;
     if (this.goalChance(receiver) < this.m.ia.umbralTiro * f.umbral) return;
     const keeper = this.sides[(1 - receiver.team) as TeamSide].keeperBody;
@@ -3025,6 +3421,8 @@ export class Match {
   private scoreGoal(team: TeamSide, scorer: Swimmer | null, events: MatchEvent[]): void {
     this.score[team]++;
     this.stats[team].goals++;
+    this.sides[team].brain.learn('goal');
+    this.shotTaken = false;
     if (this.training) {
       this.lastGoalSide = team;
       this.lastScorer = scorer;
@@ -3204,7 +3602,8 @@ export class Match {
   private maybeFoul(by: Swimmer, on: Swimmer, kind: ContactKind, chance: number, events: MatchEvent[], counter?: boolean): boolean {
     // Nobody whistles in training.
     if (this.training) return false;
-    if (!this.fouls.chance(clamp(chance * this.aggressionRate(by) * this.traitFouls(by), 0, 1))) return false;
+    const plan = by.team === this.possession ? 1 : this.sides[by.team].plan.fouls;
+    if (!this.fouls.chance(clamp(chance * this.aggressionRate(by) * this.traitFouls(by) * plan, 0, 1))) return false;
     events.push({ type: 'contact', by, on, strong: true });
     return this.contactFoul(by, on, kind, this.aiIntensity(by), events, counter);
   }
@@ -3266,6 +3665,7 @@ export class Match {
     if (classified.sanction === 'none') return false;
     const call = this.referee.judge(classified, contact, { id: by.id, side: by.team, aggression: by.player.stats.aggression });
     if (call.sanction === 'none') return false;
+    if (call.sanction === 'exclusion' && on === this.boya) this.noteHabit(on.team, 'centre', events);
     // Advantage: while the attack shoots, a defensive foul waits for the shot (WP 11.1.1.4.2, 11.2.2).
     if (!byAttacker && (this.charging !== null || this.ball.flight?.kind === 'shot')) {
       if (call.sanction === 'ordinary') return false;
@@ -3368,9 +3768,15 @@ export class Match {
   /** Sends a player off: out of the play, swimming to the re-entry area behind his goal line (WP 10.4). */
   private exclude(s: Swimmer, forGame: boolean, brutal: boolean, events: MatchEvent[], subNow = false): void {
     const side = this.sides[s.team];
-    const index = side.field.indexOf(s);
-    if (index < 0) return;
-    side.field.splice(index, 1);
+    if (!side.field.includes(s)) return;
+    // Never fewer than this in the water, however much a team fouls: the one who has been out longest
+    // comes back, and with nobody to come back he stays (the throw or the penalty stands).
+    if (side.field.length <= this.m.faltas.minimoEnAgua) {
+      const back = side.out.find((ex) => !ex.forGame && !ex.brutal && !ex.replaced);
+      if (!back) return;
+      this.bringBack(side, back, 'time', events);
+    }
+    side.field.splice(side.field.indexOf(s), 1);
     s.excluded = true;
     s.mark = null;
     s.slot = null;
@@ -3782,6 +4188,16 @@ export class Match {
     const holder = this.ball.holder;
     if (!holder || holder.keeper || this.charging || this.time < holder.protectUntil || this.mustPass === holder) return;
     const r = this.t.defensa.robo;
+    const help = this.help;
+    if (help && this.doubled(holder)) {
+      // Two on him: the one who has come takes it off him if he does not get rid of it.
+      const two = this.m.ayuda.robo;
+      const rate = lerp(two.min, two.max, sigmoid(r.pendiente * (barFactor(help.helper.player.stats.defense) - barFactor(this.skillOf(holder)))));
+      if (this.setup.rng.chance(rate * stealFactor(holder, this.t) * DT)) {
+        this.steal(help.helper, holder, events);
+        return;
+      }
+    }
     if (holder.holdTime < r.tiempoMinimo) return;
     const defender = this.defenderOf(holder);
     if (!defender || defender === this.selected || this.time < defender.fooledUntil || dist(defender.pos, holder.pos) > r.distancia) return;
@@ -3793,6 +4209,7 @@ export class Match {
     }
     // Swimming with the ball on the break is hard to take off: most breaks reach the set play.
     if (this.phase === 'transition') rate *= this.m.transicion.robo;
+    else rate *= this.sides[defender.team].plan.steal;
     rate *= stealFactor(holder, this.t);
     if (this.setup.rng.chance(rate * DT)) this.steal(defender, holder, events);
   }

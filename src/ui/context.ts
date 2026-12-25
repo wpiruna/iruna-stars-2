@@ -4,6 +4,7 @@ import { useContext } from 'preact/hooks';
 import type { GameData } from '../data/load';
 import type { SaveStore } from '../persist/storage';
 import type { LabSettings } from '../sim/duel/lab';
+import type { Tactic } from '../sim/match/defence';
 import type { LessonId } from '../app/lessons';
 import type { AttackScenario } from './hud';
 
@@ -44,6 +45,8 @@ export interface AppActions {
   benchChange(outId: string, inId: string | null): void;
   /** Bench menu: «Cambiar a los cansados» (the tired ones off for the freshest). */
   benchAuto(): void;
+  /** Bench menu: another way to defend, from now on. */
+  benchTactic(tactic: Tactic): void;
   /** Match: our time-out (only with the ball). Opens the bench with the coach's advice. */
   callTimeout(): void;
   configureLab(settings: LabSettings): void;

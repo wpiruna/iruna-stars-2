@@ -1,5 +1,6 @@
 /** What the in-game HUD shows. The play session writes it; the HUD components only read. */
 import type { PadMode } from '../sim/match/types';
+import type { Tactic } from '../sim/match/defence';
 import type { Control, DeviceText, Glyph, LessonId } from '../app/lessons';
 import type { InputDevice } from '../app/platform';
 import type { Position } from '../data/model';
@@ -16,7 +17,7 @@ export interface HudTeam {
 
 export type BannerTone = 'great' | 'bad' | 'neutral';
 
-export type AttackScenario = 'completo' | 'entradas' | 'boya' | 'contra2x1' | 'contra3x2' | 'superioridad' | 'inferioridad';
+export type AttackScenario = 'completo' | 'entradas' | 'boya' | 'contra2x1' | 'contra3x2' | 'superioridad' | 'inferioridad' | 'defensa';
 
 export interface HudAttack {
   scenario: AttackScenario;
@@ -151,6 +152,8 @@ export interface HudBench {
   deadBall: boolean;
   /** How many tired players «Cambiar a los cansados» would take off now. */
   tired: number;
+  /** How we are defending. */
+  tactic: Tactic;
 }
 
 /** The coach shouting from the edge: a speech bubble with her portrait (GDD §11.3). */
@@ -203,6 +206,8 @@ export interface HudState {
   /** Seconds left to shoot, whole numbers, or null when there is no limit. */
   timeLeft: number | null;
   paused: boolean;
+  /** HABILIDAD right now would be in time, to steal or to block: the button lights up. */
+  now: boolean;
   device: InputDevice;
   result: { won: boolean; draw?: boolean; score: [number, number]; phrase: string } | null;
   lab: { shots: number; goals: number; saves: number; posts: number; misses: number; last: string } | null;
@@ -234,6 +239,7 @@ export const emptyHud = (): HudState => ({
   aim: '',
   timeLeft: null,
   paused: false,
+  now: false,
   device: 'keyboard',
   result: null,
   lab: null,

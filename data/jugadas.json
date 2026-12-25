@@ -1,0 +1,11 @@
+{
+  "_nota": "Jugadas preparadas de los rivales (E4). Cada una es una lista de pasos: 'pase' a un puesto, 'entrada' de un puesto, 'lucha' del boya por su sitio y 'tiro'. Los puestos con A son los del lado por el que empieza (se sortea) y con B los del otro; 'estrella' es su mejor lanzador en el agua. 'busca' dice qué persigue (boya, fuera o entrada). Cuánto le gusta cada una a cada tipo de rival está en tuning.json → partido.caracter.",
+  "jugadas": [
+    { "id": "boya", "nombre": "Balón al boya", "busca": "boya", "pasos": [{ "pase": "lateralA" }, { "lucha": true }, { "pase": "boya" }] },
+    { "id": "cambio", "nombre": "Cambio de lado", "busca": "fuera", "pasos": [{ "pase": "extremoA" }, { "pase": "lateralA" }, { "pase": "lateralB" }, { "tiro": true }] },
+    { "id": "cruce", "nombre": "El cruce", "busca": "entrada", "pasos": [{ "pase": "lateralA" }, { "entrada": "lateralB" }, { "pase": "lateralB" }, { "tiro": true }] },
+    { "id": "linea", "nombre": "Por la línea", "busca": "entrada", "pasos": [{ "pase": "lateralA" }, { "entrada": "extremoA" }, { "pase": "extremoA" }, { "tiro": true }] },
+    { "id": "bombardeo", "nombre": "Bombardeo", "busca": "fuera", "pasos": [{ "pase": "lateralA" }, { "pase": "cierre" }, { "tiro": true }] },
+    { "id": "estrella", "nombre": "La estrella", "busca": "fuera", "pasos": [{ "pase": "estrella" }, { "tiro": true }] }
+  ]
+}

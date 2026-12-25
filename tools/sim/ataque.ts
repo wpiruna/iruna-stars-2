@@ -1,11 +1,12 @@
 /**
  * What each way of attacking is worth to a player (E3): thousands of training attacks played by a
- * script that always does the same thing, against an average defence. `tsx tools/sim/ataque.ts [n] [name]`.
+ * script that always does the same thing, against an average defence. `tsx tools/sim/ataque.ts [n] [name] [style]`:
+ * the third one is the kind of rival that defends (balanced, physical, defensive, fast…).
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { Rng } from '../../src/core/rng';
-import type { Player } from '../../src/data/model';
+import type { Player, Style } from '../../src/data/model';
 import { FormationsSchema, RulesSchema } from '../../src/data/schema';
 import type { PadState } from '../../src/sim/attack/control';
 import { AttackDrill } from '../../src/sim/attack/drill';
@@ -21,6 +22,7 @@ const formations = FormationsSchema.parse(read('formaciones.json'));
 const n = Number(process.argv[2] ?? 400);
 /** Only the ones whose name contains this. */
 const only = process.argv[3] ?? '';
+const style = (process.argv[4] ?? 'balanced') as Style;
 const SLOTS: Slot[] = ['boya', 'extremoIzq', 'extremoDer', 'lateralIzq', 'lateralDer', 'cierre'];
 const OFF: PadState = { x: 0, y: 0, touching: false, shot: false, skill: false };
 
@@ -40,11 +42,12 @@ function trial(name: string, play: Play, ours = 6, theirs = 6): void {
   let blocked = 0;
   let lost = 0;
   let other = 0;
+  let alone = 0;
   for (let i = 0; i < n; i++) {
     const drill = new AttackDrill({
       field: fieldFromRules(rules), formations, rules, match: tuning.partido, refereeTuning: tuning.arbitro, penalty: tuning.penalti,
       lineup: new Map(SLOTS.map((s) => [player(ours), s])), marking: new Map(SLOTS.map((s) => [player(theirs), s])), keeper: player(theirs, true),
-      defenseStyle: 'press', possession: { first: 28, second: 18, clockSpeed: 1.6 }, tuning: tuning.ataque, shot: tuning.tiro, keeperTuning: tuning.portero, lens: flatLens(), rng: new Rng(`${name}-${i}`),
+      defenseStyle: 'press', style, possession: { first: 28, second: 18, clockSpeed: 1.6 }, tuning: tuning.ataque, shot: tuning.tiro, keeperTuning: tuning.portero, lens: flatLens(), rng: new Rng(`${name}-${i}`),
     });
     while (drill.phase !== 'live') drill.step(OFF);
     for (let k = 0; k < 90; k++) drill.step(OFF);
@@ -59,10 +62,11 @@ function trial(name: string, play: Play, ours = 6, theirs = 6): void {
     if (seen.some((e) => e.type === 'release')) shots++;
     if (seen.some((e) => e.type === 'attackEnd' && e.result === 'goal')) goals++;
     if (seen.some((e) => e.type === 'block')) blocked++;
+    if (seen.some((e) => e.type === 'alone')) alone++;
     if (seen.some((e) => e.type === 'steal' || e.type === 'intercept')) lost++;
     else if (!seen.some((e) => e.type === 'release')) other++;
   }
-  console.log(`${name.padEnd(46)} gol ${((100 * goals) / n).toFixed(0).padStart(3)} %  tira ${((100 * shots) / n).toFixed(0).padStart(3)} %  tapón ${((100 * blocked) / n).toFixed(0).padStart(2)} %  pierde ${((100 * lost) / n).toFixed(0).padStart(3)} %  nada ${((100 * other) / n).toFixed(0)} %`);
+  console.log(`${name.padEnd(46)} gol ${((100 * goals) / n).toFixed(0).padStart(3)} %  tira ${((100 * shots) / n).toFixed(0).padStart(3)} %  tapón ${((100 * blocked) / n).toFixed(0).padStart(2)} %  pierde ${((100 * lost) / n).toFixed(0).padStart(3)} %  nada ${((100 * other) / n).toFixed(0)} %${alone > 0 ? `  solo tras globo ${((100 * alone) / n).toFixed(0)} %` : ''}`);
 }
 
 const GREEN = Math.round(tuning.tiro.zonaOptimaCentro * tuning.tiro.segundosCarga * 60);
@@ -101,6 +105,11 @@ trial('de lateral a cierre: de primeras', (d, s) => pass(d, s, 'lateralIzq') && 
 trial('de lateral a cierre: rápido sin tiempo', (d, s) => pass(d, s, 'lateralIzq') && (s({}, 20), pass(d, s, 'cierre')) && (s({}, 20), quick(s, 1)));
 trial('extremo: rápido', (d, s) => pass(d, s, 'lateralDer') && pass(d, s, 'extremoDer') && (s({}, 12), quick(s, -1)));
 trial('boya: rosca', (d, s) => pass(d, s, 'boya') && (s({}, 6), quick(s, -1)));
+/** Waits until his man is right in front of him, and throws it over. */
+trial('boya: tapado, por encima y a gol', (d, s) => {
+  for (let k = 0; k < 240 && d.match.post > tuning.ataque.pase.globo.desde - 0.05; k++) s({}, 1);
+  if (pass(d, s, 'boya')) charged(s, -1, 26);
+});
 trial('boya: revés', (d, s) => pass(d, s, 'boya') && (s({}, 6), quick(s, 1)));
 trial('boya: giro y tiro', (d, s) => pass(d, s, 'boya') && charged(s, -1));
 /** To the side the defender has left, as a player who looks would do. */

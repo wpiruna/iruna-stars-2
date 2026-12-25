@@ -1,6 +1,7 @@
 /** What the main loop needs from whatever is being played (shoot-out, lab, attack drill…). */
 import type { Container } from 'pixi.js';
 import type { QualityProfile } from '../render/quality';
+import type { Tactic } from '../sim/match/defence';
 
 export interface Session {
   readonly view: Container;
@@ -21,6 +22,7 @@ export interface Session {
   closeBench?(): void;
   benchChange?(outId: string, inId: string | null): void;
   benchAuto?(): void;
+  benchTactic?(tactic: Tactic): void;
   callTimeout?(): void;
 }
 

@@ -438,6 +438,23 @@ describe('árbitro en el partido', () => {
     expect(ex.left).toBeGreaterThan(10);
   });
 
+  it('por muchas exclusiones que junte, un equipo nunca se queda con menos de cuatro en el agua', () => {
+    const match = makeMatch({ seed: 'muchas-faltas', human: true });
+    for (let s = 0; s < 60 * 30 && match.phase !== 'positional'; s++) match.step(NEUTRAL);
+    let least = 6;
+    for (let i = 0; i < 40; i++) {
+      const live = (): boolean => (match.phase === 'positional' || match.phase === 'transition') && !match.ball.dead;
+      for (let s = 0; s < 60 * 20 && !live(); s++) match.step(NEUTRAL);
+      const by = match.inPlay(0)[i % match.inPlay(0).length];
+      const on = match.inPlay(1)[0];
+      if (!by || !on || !live()) continue;
+      match.forceCall(by, on, 'exclusion');
+      least = Math.min(least, match.inPlay(0).length);
+      runMatch(match, {}, 20);
+    }
+    expect(least).toBe(tuning.partido.faltas.minimoEnAgua);
+  });
+
   it('tercera falta personal: ¡EXPULSADO! para todo el partido y entra un suplente', () => {
     const match = makeMatch({ seed: 'personales' });
     expect(setAttack(match)).toBe(true);

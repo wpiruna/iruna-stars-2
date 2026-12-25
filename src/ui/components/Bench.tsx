@@ -8,6 +8,7 @@ import { POSITION_LABEL } from '../../data/model';
 import { useApp } from '../context';
 import { hud, type HudBenchPlayer } from '../hud';
 import { useStore } from '../store';
+import { TacticPicker } from './Tactics';
 
 function EnergyBar({ energy }: { energy: number }) {
   const pct = Math.round(energy * 100);
@@ -124,6 +125,9 @@ export function BenchPanel() {
             const tag = coming ? `ENTRA · por el ${numberOf(coming) ?? ''}` : undefined;
             return <BenchCard player={p} onPick={() => pickBench(p.id)} {...(tag ? { tag, tone: 'in' as const } : {})} />;
           })}
+        </div>
+        <div class="bench__tactics">
+          <TacticPicker value={bench.tactic} onPick={(t) => actions.benchTactic(t)} />
         </div>
         <div class="bench__actions">
           {bench.tired > 0 && (

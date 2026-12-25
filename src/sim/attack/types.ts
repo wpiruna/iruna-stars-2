@@ -62,7 +62,8 @@ export interface Swimmer {
   away?: boolean;
 }
 
-export type PassType = 'dry' | 'wet' | 'lead' | 'long';
+/** `lob`: over the defender who plays in front of the centre, to fall on the goal side (E4). */
+export type PassType = 'dry' | 'wet' | 'lead' | 'long' | 'lob';
 
 export interface PassFlight {
   kind: 'pass';
@@ -142,6 +143,10 @@ export type AttackEvent =
   | { type: 'turn'; boya: Swimmer; won: boolean; side: -1 | 0 | 1; read: -1 | 0 | 1 }
   /** The centre holds on with the ball, his body in between. */
   | { type: 'shield'; who: Swimmer }
+  /** The lob has got to the centre with his man in front: nobody between him and the keeper. */
+  | { type: 'alone'; boya: Swimmer }
+  /** Two on the ball: `helper` leaves `free` alone to come (`called` by the player holding HABILIDAD). */
+  | { type: 'help'; helper: Swimmer; on: Swimmer; free: Swimmer | null; called: boolean }
   | { type: 'escape'; who: Swimmer }
   | { type: 'steal'; by: Swimmer; from: Swimmer }
   | { type: 'chargeStart'; who: Swimmer }

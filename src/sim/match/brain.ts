@@ -13,6 +13,8 @@ import { evaluatePass, type PassCandidate, type PassWorld } from '../attack/pass
 import type { AttackTuning, Swimmer } from '../attack/types';
 import type { Difficulty } from '../duel/ai';
 import type { AimSide, ShotMode } from '../shooting/model';
+import { STYLE_KEY } from './defence';
+import type { Play, PlayBook, PlayResult, PlayRun } from './plays';
 import type { MatchTuning } from './types';
 
 export type BrainAction =
@@ -46,18 +48,17 @@ export interface BrainView {
   manUp: boolean;
   /** The centre has got to his place in front of the goal (just settled, he is still swimming there). */
   centreReady: boolean;
+  /** Two on the one with the ball: whoever has been left alone is the one to look for. */
+  doubled: boolean;
+  /** 0–1: how often the player who defends jumps to block (they fake him more). */
+  jumpy: number;
+  /** The lesson on blocking: every shot is charged and comes without fakes, for him to see it. */
+  teaching: boolean;
+  /** 0–1: how often he puts a man in front of the centre (they lob him more). */
+  fronting: number;
   /** The centre's duel, when the one with the ball is the centre. */
   post: { readonly post: number; readonly holding: number; readonly turned: boolean } | null;
 }
-
-const STYLE_KEY: Record<Style, keyof MatchTuning['ia']['estilos']> = {
-  balanced: 'equilibrado',
-  fast: 'rapido',
-  shooters: 'lanzadores',
-  defensive: 'defensivo',
-  physical: 'fisico',
-  stars: 'estrellas',
-};
 
 export class Brain {
   private holder: Swimmer | null = null;
@@ -73,7 +74,18 @@ export class Brain {
   private askedCentre = false;
   /** When he got the ball. */
   private since = 0;
-  private readonly style: MatchTuning['ia']['estilos'][keyof MatchTuning['ia']['estilos']];
+  /** The play they are running, and whether this attack has already had the chance to call one. */
+  private run: PlayRun | null = null;
+  private planned = false;
+  /** Left alone by the one who has gone to help: if the ball gets to him he acts at once. */
+  free: Swimmer | null = null;
+  /** The play just called, for whoever wants to say it. */
+  called: Play | null = null;
+  /** They have already seen that two have gone for this ball. */
+  private sawDouble = false;
+  /** He has already thought of the lob to his centre. */
+  private lobbed = false;
+  private readonly style: MatchTuning['ia']['estilos'][(typeof STYLE_KEY)[Style]];
   private readonly level: MatchTuning['ia']['dificultad'][Difficulty];
 
   constructor(
@@ -83,6 +95,7 @@ export class Brain {
     private readonly shot: { segundosCarga: number; zonaOptimaCentro: number; segundosTiroRapido: number },
     style: Style | undefined,
     difficulty: Difficulty,
+    private readonly book: PlayBook | null = null,
   ) {
     this.style = t.ia.estilos[STYLE_KEY[style ?? 'balanced']];
     this.level = t.ia.dificultad[difficulty];
@@ -94,6 +107,23 @@ export class Brain {
     this.lastPasser = null;
     this.driveAt = -1;
     this.waits = 0;
+    this.run = null;
+    this.planned = false;
+  }
+
+  /** How the attack ended, for the play that was called. */
+  learn(result: PlayResult): void {
+    this.book?.learn(result);
+  }
+
+  /** His man has gone for the ball and missed: whatever he was going to do, now. */
+  hurry(at: number): void {
+    this.actAt = Math.min(this.actAt, at);
+  }
+
+  /** The play in progress (tests, debug). */
+  get playing(): PlayRun | null {
+    return this.run;
   }
 
   /** Who passed last to the current holder: the AI avoids giving it straight back. */
@@ -113,20 +143,28 @@ export class Brain {
     if (v.mustPass) return this.rng.range(this.t.saque.iaEspera.min, this.t.saque.iaEspera.max);
     if (v.phase === 'transition') return 0.15 + this.level.reaccion;
     // With a man more the ball moves faster: that is what beats a zone (GDD §9).
-    const quick = v.manUp ? this.t.superioridad.circulacion : 1;
+    const quick = v.manUp ? this.t.superioridad.circulacion : this.run ? ia.jugadas.ritmo : 1;
     return this.rng.range(ia.circulacion.min, ia.circulacion.max) * this.style.circulacion * quick + this.level.reaccion;
   }
 
   decide(v: BrainView): BrainAction {
+    // Once the attack is set, a play from home now and then.
+    if (!this.planned && v.phase === 'positional' && !v.manUp && !v.mustPass && !v.holder.keeper) {
+      this.planned = true;
+      this.run = v.shotClock > this.t.ia.relojFinal * 2.5 ? (this.book?.call() ?? null) : null;
+      this.called = this.run?.play ?? null;
+    }
+    if (v.manUp) this.run = null;
     if (v.holder !== this.holder) {
       this.holder = v.holder;
-      this.actAt = v.time + this.delayFor(v);
+      this.actAt = v.time + (v.holder === this.free ? 0.1 + this.level.reaccion : this.delayFor(v));
+      this.free = null;
       this.waits = 0;
-      this.heldOn = this.sawCentre = this.askedCentre = false;
+      this.heldOn = this.sawCentre = this.askedCentre = this.sawDouble = this.lobbed = false;
       this.since = v.time;
       // Sometimes, while holding, send a team-mate on a drive (rápido more often).
       const p = this.t.ia.probEntrada * this.style.entrada;
-      this.driveAt = v.phase === 'positional' && !v.manUp && !v.mustPass && !v.holder.keeper && this.rng.chance(p) ? v.time + (this.actAt - v.time) * 0.35 : -1;
+      this.driveAt = v.phase === 'positional' && !this.run && !v.manUp && !v.mustPass && !v.holder.keeper && this.rng.chance(p) ? v.time + (this.actAt - v.time) * 0.35 : -1;
     }
 
     if (this.driveAt >= 0 && v.time >= this.driveAt) {
@@ -138,12 +176,18 @@ export class Brain {
         return { type: 'drive', driver: this.rng.pick(options) };
       }
     }
+    // Two on him: he looks for the one they have left alone.
+    if (v.doubled && !this.sawDouble) {
+      this.sawDouble = true;
+      this.run = null;
+      this.actAt = Math.min(this.actAt, v.time + this.t.ayuda.suelta + this.level.reaccion);
+    }
     // Once with each one who has the ball, the centre may go for the inside water.
     const boya = v.world.boya;
     const l = this.t.ia.lucha;
-    if (!this.askedCentre && v.centreReady && boya && boya !== v.holder && !v.holder.keeper && !v.mustPass && v.world.post < l.hasta && v.time > this.since + 0.3) {
+    if (!this.askedCentre && !this.run && v.centreReady && boya && boya !== v.holder && !v.holder.keeper && !v.mustPass && v.world.post < l.hasta && v.time > this.since + 0.3) {
       this.askedCentre = true;
-      if (this.rng.chance(l.prob)) {
+      if (this.rng.chance(l.prob * this.style.boya)) {
         this.actAt = Math.max(this.actAt, v.time + 0.95);
         return { type: 'drive', driver: boya };
       }
@@ -171,6 +215,8 @@ export class Brain {
         : late
           ? ia.umbralTiroFinal
           : ia.umbralTiro * this.style.umbralTiro * (v.manUp ? this.t.superioridad.umbralTiro : 1);
+      // In the middle of a play only something better than what it looks for makes them drop it.
+      const enough = this.run && !late && !direct ? threshold * ia.jugadas.mejor : threshold;
       // The centre with his man behind him: sometimes, hold on and let him foul.
       if (v.post) {
         if (v.post.holding >= 0) return { type: 'none' };
@@ -183,7 +229,22 @@ export class Brain {
           }
         }
       }
-      if (v.goalChance(v.holder) >= threshold) return this.shoot(v);
+      if (v.goalChance(v.holder) >= enough) return this.shoot(v);
+      if (this.run && !late && !v.mustPass) {
+        const action = this.follow(v, this.run, threshold);
+        if (action) return action;
+        this.run = null;
+      }
+    }
+    // Their man plays in front of the centre: now and then, over his head.
+    const { boya } = v.world;
+    if (!this.lobbed && boya && boya !== v.holder && v.centreReady && !v.mustPass) {
+      this.lobbed = true;
+      const over = evaluatePass(v.world, boya, this.passTuning);
+      if (over.type === 'lob' && over.risk <= ia.jugadas.riesgoGlobo && this.rng.chance(ia.boya.globo * this.style.boya + ia.boya.insiste * v.fronting)) {
+        this.actAt = v.time + 0.5;
+        return { type: 'pass', to: { ...over, angleError: 0, score: 0 } };
+      }
     }
     let best: PassCandidate | null = null;
     let bestValue = -Infinity;
@@ -194,7 +255,7 @@ export class Brain {
       let value = v.goalChance(mate) - c.risk * ia.pesoRiesgo + this.rng.gauss() * this.noise(v);
       if (drive?.free) value += 0.25;
       // A centre who has won his place is what everybody in the pool is looking for.
-      if (mate === v.world.boya && v.centreReady && v.world.post > ia.boya.desde) value += ia.boya.valor;
+      if (mate === v.world.boya && v.centreReady && v.world.post > ia.boya.desde) value += ia.boya.valor * Math.sqrt(this.style.boya);
       if (mate === this.lastPasser) value -= 0.1;
       if (value > bestValue) {
         bestValue = value;
@@ -211,6 +272,51 @@ export class Brain {
     if (late && !v.mustPass && best.risk > ia.riesgoMax) return this.shoot(v);
     this.actAt = v.time + 0.5;
     return { type: 'pass', to: best };
+  }
+
+  /** The next step of the play; null when it cannot be done (or it is over) and everybody is on his own again. */
+  private follow(v: BrainView, run: PlayRun, threshold: number): BrainAction | null {
+    const t = this.t.ia.jugadas;
+    const field = [v.holder, ...v.world.teammates.filter((m) => !m.keeper)];
+    for (let step = run.now; step; step = run.now) {
+      if ('pase' in step) {
+        const mate = run.find(step.pase, field);
+        if (!mate) return null;
+        if (mate === v.holder) {
+          run.next();
+          continue;
+        }
+        const c = evaluatePass(v.world, mate, this.passTuning);
+        const drive = v.world.drives.get(mate);
+        const most = c.type === 'lob' ? t.riesgoGlobo : mate === v.world.boya || drive?.free ? t.riesgoBoya : t.riesgo;
+        // Covered, or he has not got rid of his man yet: a moment more.
+        if (c.risk > most || (drive && !drive.free)) {
+          if (++run.waits > (drive ? 5 : 1)) return null;
+          this.actAt = v.time + (drive ? 0.2 : 0.45);
+          return { type: 'none' };
+        }
+        run.next();
+        this.actAt = v.time + 0.5;
+        return { type: 'pass', to: { ...c, angleError: 0, score: 0 } };
+      }
+      if ('entrada' in step) {
+        const mate = run.find(step.entrada, field);
+        run.next();
+        if (!mate || mate === v.holder || mate === v.world.boya || v.world.drives.has(mate) || v.drivesActive >= 2) return null;
+        this.actAt = v.time + t.entrada;
+        return { type: 'drive', driver: mate };
+      }
+      if ('lucha' in step) {
+        run.next();
+        if (!v.centreReady || !v.world.boya || v.world.boya === v.holder) return null;
+        this.askedCentre = true;
+        this.actAt = v.time + 0.95;
+        return { type: 'drive', driver: v.world.boya };
+      }
+      run.next();
+      return v.goalChance(v.holder) >= threshold * t.umbral ? this.shoot(v) : null;
+    }
+    return null;
   }
 
   private onTheBreak(v: BrainView): BrainAction {
@@ -260,7 +366,7 @@ export class Brain {
     const distance = toGoal(v.goal, v.holder.pos).distance;
     const accuracy = barFactor(v.holder.player.stats.accuracy);
     const error = lerp(ia.carga.error.max, ia.carga.error.min, accuracy) * this.level.errorCarga;
-    const quick = distance < 3.2 && this.rng.chance(0.6);
+    const quick = !v.teaching && distance < 3.2 && this.rng.chance(0.6);
     const charge = clamp(this.shot.zonaOptimaCentro + this.rng.gauss() * error, 0.3, 1);
     const hold = quick ? this.shot.segundosTiroRapido * 0.5 : charge * this.shot.segundosCarga;
     const away: AimSide = v.keeperU > 0.05 ? -1 : v.keeperU < -0.05 ? 1 : this.rng.chance(0.5) ? -1 : 1;
@@ -273,7 +379,7 @@ export class Brain {
     this.actAt = v.time + 1;
     // Sometimes the first one is a fake, and the real one goes to the other post.
     const f = ia.amago;
-    if (!quick && mode !== 'lob' && !v.directShot && this.rng.chance(lerp(f.prob.min, f.prob.max, barFactor(v.holder.player.stats.skill)))) {
+    if (!quick && !v.teaching && mode !== 'lob' && !v.directShot && this.rng.chance(lerp(f.prob.min, f.prob.max, barFactor(v.holder.player.stats.skill)) + f.picon * v.jumpy)) {
       const other = this.rng.chance(f.cambia) ? ((-side) as AimSide) : side;
       return { type: 'shoot', hold, side, mode, fake: { at: this.rng.range(0.3, 0.45), hold, side: other } };
     }

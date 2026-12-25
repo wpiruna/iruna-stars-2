@@ -26,7 +26,7 @@ import { swimActivity } from './ambience';
 import { vibrate } from './platform';
 import type { Session } from './session';
 
-export const SCENARIO_SLOTS: Record<Exclude<AttackScenario, 'contra2x1' | 'contra3x2' | 'superioridad' | 'inferioridad'>, Slot[]> = {
+export const SCENARIO_SLOTS: Record<Exclude<AttackScenario, 'contra2x1' | 'contra3x2' | 'superioridad' | 'inferioridad' | 'defensa'>, Slot[]> = {
   completo: ['boya', 'extremoIzq', 'extremoDer', 'lateralIzq', 'lateralDer', 'cierre'],
   // No centre: the middle is open for drives.
   entradas: ['extremoIzq', 'extremoDer', 'lateralIzq', 'lateralDer', 'cierre'],
@@ -89,7 +89,7 @@ export class AttackSession implements Session {
   constructor(
     private readonly deps: AttackDeps,
     readonly rival: Team,
-    readonly scenario: Exclude<AttackScenario, 'contra2x1' | 'contra3x2' | 'superioridad' | 'inferioridad'>,
+    readonly scenario: Exclude<AttackScenario, 'contra2x1' | 'contra3x2' | 'superioridad' | 'inferioridad' | 'defensa'>,
     private readonly options: AttackOptions = {},
   ) {
     const { data } = deps;
@@ -107,7 +107,8 @@ export class AttackSession implements Session {
       refereeTuning: data.tuning.arbitro,
       penalty: data.tuning.penalti,
       keeper: options.keeper ?? pickKeeper(rival),
-      defenseStyle: rival.style === 'defensive' ? 'zone' : 'press',
+      defenseStyle: 'press',
+      ...(rival.style ? { style: rival.style } : {}),
       possession: {
         first: options.possession ?? data.rules.posesion.primera,
         second: options.possession ?? data.rules.posesion.segunda,

@@ -25,7 +25,7 @@ const shot = (patch: Partial<Extract<Fact, { kind: 'shot' }>> = {}): Fact => ({
 
 describe('aprende a jugar: las lecciones', () => {
   it('ocho lecciones, cada una con sus retos y textos para cada mando', () => {
-    expect(lessons.map((l) => l.id)).toEqual(['pase', 'nado', 'tiro', 'bote', 'entradas', 'boya', 'amago', 'defensa']);
+    expect(lessons.map((l) => l.id)).toEqual(['pase', 'nado', 'tiro', 'bote', 'entradas', 'boya', 'amago', 'defensa', 'ayuda']);
     for (const l of lessons) {
       expect(l.steps.length).toBeGreaterThanOrEqual(3);
       for (const s of l.steps) {
@@ -138,6 +138,33 @@ describe('aprende a jugar: las lecciones', () => {
     t.advance();
     expect(t.feed(shot({ quality: 'quick' })).hint).toMatch(/justo/);
     expect(t.feed(shot({ quality: 'quick', first: true })).stepDone).toBe(true);
+  });
+
+  it('defender: cuenta robar a tiempo, no precipitarse, y se dice por qué', () => {
+    const t = new LessonTracker(lesson('defensa'));
+    t.feed({ kind: 'switch' });
+    expect(t.feed({ kind: 'switch' }).stepDone).toBe(true);
+    t.advance();
+    expect(t.feed({ kind: 'steal', won: true, onTime: false })).toMatchObject({ counted: false });
+    expect(t.feed({ kind: 'steal', won: false, onTime: false }).hint).toMatch(/pronto/);
+    expect(t.feed({ kind: 'steal', won: true, onTime: true }).stepDone).toBe(true);
+    t.advance();
+    expect(t.feed({ kind: 'jumpedEarly' }).hint).toMatch(/antes de tiempo/);
+    expect(t.feed({ kind: 'block' }).stepDone).toBe(true);
+  });
+
+  it('ayudas y su boya: pedir ayuda dos veces, por delante, por detrás y recuperar', () => {
+    const t = new LessonTracker(lesson('ayuda'));
+    t.feed({ kind: 'help' });
+    expect(t.feed({ kind: 'help' }).stepDone).toBe(true);
+    t.advance();
+    expect(t.feed({ kind: 'stance', stance: 'behind' }).hint).toMatch(/→/);
+    expect(t.feed({ kind: 'stance', stance: 'front' }).stepDone).toBe(true);
+    t.advance();
+    expect(t.feed({ kind: 'stance', stance: 'behind' }).stepDone).toBe(true);
+    t.advance();
+    t.feed({ kind: 'recover' });
+    expect(t.feed({ kind: 'recover' }).stepDone).toBe(true);
   });
 
   it('saltar retos lleva al final de la lección y los apunta como saltados', () => {

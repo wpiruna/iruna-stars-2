@@ -18,8 +18,8 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 | E0 | Tres muestras de aspecto | Aprobada: **cómic** |
 | E1 | El partido desde la grada: todo lo del I, con la vista nueva | Aprobada |
 | E2 | Ambiente y cuerpos vivos: rasgos de cada uno, gestos que faltan, árbitro andando por el borde, banquillo, cámaras de penalti y repetición, portada nueva | Aprobada |
-| E3 | Atacar: amagos, tiros de primeras, tiros según el puesto, duelo del boya. Miriam, entrenadora | En curso |
-| E4 | Defender, rivales y tácticas | |
+| E3 | Atacar: amagos, tiros de primeras, tiros según el puesto, duelo del boya. Miriam, entrenadora | Aprobada |
+| E4 | Defender a tiempo, ayudas, el defensor del boya, tácticas propias y rivales con carácter | En curso |
 | E5 | Copa de Euskal Herria | |
 | E6 | Personalidad y pulido | |
 
@@ -64,6 +64,18 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
   por dónde empuja; al lado que ha dejado el defensor sale bien, contra él no. Con el balón puede tirar de espaldas (rosca o revés),
   girarse hacia el palo al que se apunta, soltarla fuera o **aguantar** (HABILIDAD mantenida) para sacar la exclusión. Tirar de espaldas
   sin haber ganado el sitio acaba a menudo con el brazo agarrado.
-- **Ayuda, bloqueo y robo a tiempo, defensor del boya** por delante, por detrás o de lado.
-- **Rivales con carácter** y **táctica propia**: equilibrada, presión, zona o contra.
+- **Robo a tiempo** (E4): el rival enseña algunos pases (levanta el brazo y se le cierra un aro; el hábil lo esconde más). HABILIDAD
+  entonces roba a menudo y fallar no cuesta; fuera de ese momento casi nunca, y el atacante se va hacia la portería.
+- **Tapón a tiempo** (E4): el salto dura un tercio de segundo. Si el balón sale justo entonces, tapona mucho más que un brazo
+  levantado, y el balón cae junto al que ha saltado; si salta antes, cae y no estorba. A quien salta siempre le amagan más.
+- **Ayuda** (E4): HABILIDAD mantenida trae al compañero más cercano a doblar al que tiene el balón. Su hombre queda solo (¡SOLO!) y, si se
+  la pasan, el que ha ayudado tarda en volver.
+- **Defensor de su boya** (E4): con él, el pad mantenido dice cómo juega. **Por delante** niega el pase, pero si se la echan por encima
+  (globo) el boya se queda solo; **por detrás** le deja recibir y le cuesta girarse y tirar, con más riesgo de exclusión; **de lado**, término medio.
+  Un boya tapado por delante recibe siempre por encima, también el nuestro.
+- **Táctica propia** (E4): equilibrada (la defensa de siempre), presión, zona o contra. Se elige en la convocatoria, en el banquillo y en
+  los tiempos muertos.
+- **Rivales con carácter** (E4): cada estilo tiene su táctica, sus jugadas preparadas (`data/jugadas.json`) y su manera de atacar. Repiten lo
+  que les funciona y se preparan, con tope, para lo que repite el otro; Miriam lo avisa. Al final, el que pierde de dos o más presiona y el que
+  gana se cierra.
 - Los avisos previos de gesto son solo del rival: a las acciones propias no se les añade retardo.

@@ -8,6 +8,7 @@ import cupJson from '../../data/copa.json';
 import ourTeamJson from '../../data/equipo.json';
 import teamsJson from '../../data/equipos.json';
 import formationsJson from '../../data/formaciones.json';
+import playsJson from '../../data/jugadas.json';
 import clubJson from '../../data/generado/club.json';
 import statusJson from '../../data/generado/estado.json';
 import rulesOverrideJson from '../../data/generado/reglas.ajustes.json';
@@ -25,6 +26,7 @@ import {
   FormationsSchema,
   OurTeamSchema,
   PeopleSchema,
+  PlaysSchema,
   PortadaSchema,
   RefereeSchema,
   RivalTeamSchema,
@@ -34,6 +36,7 @@ import {
   type CupData,
   type DataStatus,
   type FormationsData,
+  type PlaysData,
   type RosterData,
   type RulesData,
   type RulesOverride,
@@ -97,6 +100,8 @@ export interface GameData {
   cup: CupData;
   rules: RulesData;
   formations: FormationsData;
+  /** Plays the rivals bring from home (data/jugadas.json). */
+  plays: PlaysData;
   tuning: typeof tuningJson;
   /** Humour, Emilio's lines and the coach's by type (`victoria`, `derrota`, `gol`, `emilio_previa`…). */
   phrases: Record<string, Phrase[]>;
@@ -151,6 +156,7 @@ export function loadGameData(): GameData {
     cup: checked('copa.json', CupSchema, cupJson),
     rules,
     formations: checked('formaciones.json', FormationsSchema, formationsJson),
+    plays: checked('jugadas.json', PlaysSchema, playsJson),
     tuning: tuningJson,
     phrases: phrasesOf(humorJson as RawPhrases, emilioJson as RawPhrases),
     intro: toIntro(checked('portada.json', PortadaSchema, portadaJson)),
