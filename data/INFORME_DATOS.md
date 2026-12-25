@@ -35,8 +35,8 @@ Mientras falten, el juego dibuja una genérica.
 ## Avisos
 
 - Imágenes: assets/jugadores/02-Ángel.png: foto muy pequeña (94×103 px); se verá poco nítida. Mejor de 300 px de ancho o más
-- Imágenes: assets/jugadores/03-Beorlegui.png: foto muy pequeña (133×137 px); se verá poco nítida. Mejor de 300 px de ancho o más
-- Imágenes: assets/jugadores/04-Borja.png: foto muy pequeña (133×137 px); se verá poco nítida. Mejor de 300 px de ancho o más
+- Imágenes: assets/jugadores/03-Beor.png: foto muy pequeña (133×137 px); se verá poco nítida. Mejor de 300 px de ancho o más
+- Imágenes: assets/jugadores/04-Borch.png: foto muy pequeña (133×137 px); se verá poco nítida. Mejor de 300 px de ancho o más
 - Imágenes: assets/jugadores/07-Tainta.png: foto muy pequeña (72×89 px); se verá poco nítida. Mejor de 300 px de ancho o más
 - Imágenes: assets/jugadores/11-Labairu_1.png: foto muy pequeña (64×99 px); se verá poco nítida. Mejor de 300 px de ancho o más
 - Imágenes: assets/jugadores/15-Reclu.png: foto muy pequeña (62×73 px); se verá poco nítida. Mejor de 300 px de ancho o más
