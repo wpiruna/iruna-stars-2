@@ -9,6 +9,8 @@ import {
   RivalTeamSchema,
   RosterSchema,
 } from '../../src/data/schema';
+import { newCup, OURS } from '../../src/app/cup';
+import { toReferee, toRivalTeam } from '../../src/data/model';
 import { convertWorkbook } from '../../tools/datos/convertir';
 import { deduceArchetype, mergeData, spreadIndices } from '../../tools/datos/fusionar';
 import { formatWarning } from '../../tools/datos/informe';
@@ -299,6 +301,21 @@ describe('fusión con los datos provisionales', () => {
       'assets/escudos/sestao.png',
       'assets/escudos/urbat.png',
     ]);
+  });
+
+  it('poner equipos y árbitros de verdad en la hoja los mete en la Copa del juego; los huecos siguen siendo inventados', () => {
+    const real = ['donosti', 'nautica-portugalete', 'sestao', 'urbat', 'urgara-txingudi'];
+    const merged = merge([
+      sheet('Equipos', TEAM_HEADER, real.map((ID, i) => ({ ID, Nombre: `Equipo ${i}`, Nivel: 4 + i, Estilo: 'Rápido', 'En la Copa': 'Sí' }))),
+      sheet('Árbitros', REFEREE_HEADER, [{ ID: 'pitos', 'Nombre o apodo': 'Pitos' }]),
+    ]);
+    const teams = merged.teams.map((t) => toRivalTeam(t, undefined));
+    const cup = newCup({ ...(teams[0] as (typeof teams)[number]), id: 'nosotros' }, teams, merged.referees.map(toReferee), 7, '');
+    const ids = cup.teams.map((t) => t.id);
+    expect(ids).toEqual(expect.arrayContaining([...real, OURS]));
+    expect(ids.filter((id) => id.startsWith('prov-'))).toHaveLength(2);
+    expect(cup.referee).toBe('pitos');
+    expect(cup.teams.find((t) => t.id === 'sestao')).toMatchObject({ name: 'Equipo 2', level: 6 });
   });
 
   it('con más de 7 equipos en la Copa entran los 7 primeros y no hay provisionales', () => {

@@ -7,7 +7,8 @@ Léelos antes de tocar jugabilidad.
 
 Se trabaja por fases (GDD-II §2). Cada fase termina jugable, publicada y con su lista de pruebas en
 `docs/PRUEBAS/En.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
-Fase actual: **E4 (defender, rivales y tácticas)**, en curso. E3 aprobada el 25-12-2026 (y los rasgos de los 19 y de Emilio, puestos);
+Fase actual: **E5 (Copa de Euskal Herria)**, en curso, con equipos inventados: Julián está reuniendo escudos y nombres de los de verdad y
+luego se cambian en la hoja. E4 y E3 aprobadas el 25-12-2026 (y los rasgos de los 19 y de Emilio, puestos);
 E2 y E1, el 24-12-2026 («va fluido y está bien»). E0 (las tres muestras)
 aprobada el 23-12-2026: Julián eligió el aspecto **cómic** y lee bien los números.
 
@@ -96,7 +97,8 @@ src/render/intro/       portada: timeline.ts (tiempos, reparto, sonidos), scene.
 src/render/atlas/       GENERADO por `atletas`, versionado: 4 láminas, sus medidas y el retrato de Miriam
 src/app/session.ts     interfaz común de lo que se juega; play.ts (tanda y laboratorio), attack.ts (entrenamiento),
                        match.ts (partido y laboratorios de contraataque; banquillo y Miriam), replay.ts (repetición),
-                       squad.ts (convocatoria), tutorial.ts y lessons.ts (Aprende a jugar)
+                       squad.ts (convocatoria), tutorial.ts y lessons.ts (Aprende a jugar),
+                       cup.ts (la Copa como datos: sorteo, cuadro, cruces simulados, árbitros; pura) y report.ts (informe del rival; puro)
 src/audio/sfx.ts       efectos sintetizados y ambiente; app/ambience.ts cuánto nadan; music.ts la música de la portada
 src/persist/  src/ui/ (Preact)  src/debug/
 ```
@@ -219,6 +221,19 @@ src/persist/  src/ui/ (Preact)  src/debug/
   siempre.
 - Nunca menos de `faltas.minimoEnAgua` (4) en el agua: agarrando sin parar se podía dejar al equipo sin nadie y el partido se rompía
   (venía de la F4; lo sacó la prueba de aguante con mandos al azar).
+
+## La Copa (E5)
+
+- `src/app/cup.ts` es pura: cada cosa que pasa da una `CupState` nueva, que se guarda en `save.cup`; `game.ts` la une al partido (`cupMatchOver`,
+  `cupPenaltiesOver`, `cupNext`) y `ui/screens/Cup.tsx` la pinta. Las terminadas dejan un `CupRecord` en `save.history` (para la E6).
+- `hud.cup` ≠ null quiere decir «esto es un partido de Copa»: sin «empezar de nuevo» y con «Seguir» al acabar.
+- `refreshCup` al cargar: pone al día nombre, escudo y nivel de los equipos por su ID, y devuelve null si falta uno que sigue vivo.
+- Nivel → goles de los cruces simulados: `tuning.json` → `copa`, ajustado con `sim` (media 3,33 por e^(0,117 × diferencia); se usa 0,11 para dejar
+  algo más de sorpresa).
+- `partido.caracter.*.contra` es la táctica que aconseja el informe, medida con `tools/sim/defensa.ts 420 tacticas` (% de gol encajado):
+  rápido, zona 25 frente a 30; físico, presión 26 frente a 35; defensivo, zona 26 frente a 30; equilibrado, contra 25 frente a 28. Con lanzadores y
+  estrellas no hay diferencia clara: equilibrada. Si se tocan las tácticas, volver a medir: los consejos tienen que servir.
+- Probarla deprisa: `?pantalla=copa&minutos=0.2`.
 
 ## Decisiones heredadas del I
 

@@ -4,6 +4,7 @@
  * broken and never stops the game.
  */
 import { z } from 'zod';
+import { CupStateSchema } from '../app/cup';
 import { TACTICS } from '../sim/match/defence';
 
 const KEY = 'wis2:save';
@@ -42,8 +43,9 @@ const SaveSchema = z.object({
     .default(null),
   /** Lessons of «Aprende a jugar» already passed (lesson ids). */
   tutorial: z.array(z.string()).default(() => []),
-  /** Filled in from F6. Kept as opaque records so older saves stay readable. */
-  cup: z.unknown().nullable().default(null),
+  /** The Copa in progress, or the last one until another is started (src/app/cup.ts). */
+  cup: CupStateSchema.nullable().default(null),
+  /** Kept as opaque records so older saves stay readable; finished cups are `CupRecord`s. */
   history: z.array(z.unknown()).default(() => []),
   records: z.record(z.string(), z.unknown()).default(() => ({})),
   album: z.record(z.string(), z.unknown()).default(() => ({})),

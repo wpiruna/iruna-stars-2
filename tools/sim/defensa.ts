@@ -112,7 +112,7 @@ function trial(name: string, way: Way, style: Style = against, tactic?: Tactic):
 }
 
 if (what === 'estilos') for (const s of ['balanced', 'fast', 'shooters', 'defensive', 'physical', 'stars'] as const) trial(s, nothing, s);
-else if (what === 'tacticas') for (const t of TACTICS) for (const s of ['balanced', 'fast', 'shooters', 'physical'] as const) trial(`${t} / ${s}`, nothing, s, t);
+else if (what === 'tacticas') for (const t of TACTICS) for (const s of ['balanced', 'fast', 'shooters', 'defensive', 'physical', 'stars'] as const) trial(`${t} / ${s}`, nothing, s, t);
 else {
   trial('no hacer nada', nothing);
   trial('machacar HABILIDAD', mash);

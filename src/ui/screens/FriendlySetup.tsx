@@ -46,7 +46,7 @@ export function FriendlySetup() {
               class="rival"
               onClick={() => {
                 actions.click();
-                ui.set({ friendly: { rivalId: team.id, refereeId: referee } });
+                ui.set({ friendly: { rivalId: team.id, refereeId: referee }, squadFor: 'friendly' });
                 go('squad');
               }}
             >

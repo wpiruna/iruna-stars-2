@@ -28,6 +28,8 @@ import { emptyHud, hud, type BannerTone, type HudBench, type HudBenchPlayer, typ
 import { swimActivity } from './ambience';
 import { GoalReplay } from './replay';
 import { capsOf, resolveSquad } from './squad';
+import type { MatchReport } from './cup';
+import { dangersOf } from './report';
 import type { Goal } from '../sim/field';
 import { vibrate } from './platform';
 import type { DebugCall, Session } from './session';
@@ -48,6 +50,8 @@ export interface MatchOptions {
   refereeId?: string | null;
   /** Defence lab: they attack us, six against six, over and over (`sure`: the lessons). */
   defend?: { sure?: boolean };
+  /** A match of the Copa: the round it is, for the captions. A draw goes to penalties. */
+  cup?: { round: string };
   /** How we defend (default: the tactic chosen last). */
   tactic?: Tactic;
   /** Sees every event of the match (the tutorial). */
@@ -114,6 +118,9 @@ export class MatchSession implements Session {
   private readonly said = new Set<string>();
   private readonly plays = new Map<string, number>();
   readonly referee: Referee | null;
+  private readonly cup: { round: string } | null;
+  /** The two their report warns about (src/app/report.ts): ⚠ over them when they get the ball. */
+  private readonly dangers: ReadonlySet<Player>;
   private readonly observer: ((event: MatchEvent) => void) | null;
   private readonly headroom: number;
   /** What the exclusion tags in the water last said, so they are only redrawn when they change. */
@@ -161,6 +168,8 @@ export class MatchSession implements Session {
     this.headroom = options.headroom ?? 0;
     this.manUp = options.manUp ?? null;
     this.defend = options.defend !== undefined;
+    this.cup = options.cup ?? null;
+    this.dangers = new Set(dangersOf(rival, data.tuning.ataque.zona.mano));
     this.lab = counter !== null || this.manUp !== null || this.defend;
     this.seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
     this.rng = new Rng(this.seed);
@@ -249,6 +258,7 @@ export class MatchSession implements Session {
     this.replay = lab ? null : new GoalReplay(this.match.all, this.match.keepers, this.match.ball, data.tuning.partido.repeticion.guardar);
     hud.set({
       ...emptyHud(),
+      cup: this.cup,
       mode: 'match',
       match: {
         ours: { id: ours.id, code: ours.code, name: ours.name, ...(ours.shield ? { shield: ours.shield } : {}) },
@@ -303,7 +313,7 @@ export class MatchSession implements Session {
       });
       this.banner(`¡CONTRA ${counter.attackers}x${counter.defenders}!`, 'great', 'Nada con el balón y pasa al que quede libre');
     } else {
-      this.banner(`${ORDINAL[1]} PERIODO`, 'neutral', `${ours.code} – ${rival.code}${referee ? ` · Árbitro: ${referee.name}` : ''}`);
+      this.banner(this.cup ? this.cup.round.toUpperCase() : `${ORDINAL[1]} PERIODO`, 'neutral', `${ours.code} – ${rival.code}${referee ? ` · Árbitro: ${referee.name}` : ''}`);
     }
   }
 
@@ -892,8 +902,8 @@ export class MatchSession implements Session {
         break;
       case 'catch':
         sfx.play('splash', 0.15);
-        // Their star has it (GDD §7): somebody had better be on him.
-        if (event.by.team === 1 && event.by.player.star && m.phase === 'positional') this.playView.caption('⚠', 0xffd23f, { x: event.by.pos.x, y: event.by.pos.y - 0.5 }, 0.8);
+        // One of the two we were warned about has it (GDD §7, §14): somebody had better be on him.
+        if (event.by.team === 1 && this.dangers.has(event.by.player) && m.phase === 'positional') this.playView.caption('⚠', 0xffd23f, { x: event.by.pos.x, y: event.by.pos.y - 0.5 }, 0.8);
         break;
       case 'release':
         this.lastShooterTeam = event.who.team;
@@ -994,12 +1004,36 @@ export class MatchSession implements Session {
     else sfx.crowd(ours ? 'exclusionUs' : 'exclusionThem');
   }
 
+  /** What a match of the Copa leaves behind (src/app/cup.ts). */
+  report(): MatchReport {
+    const m = this.match;
+    return {
+      score: [m.score[0], m.score[1]],
+      scorers: [...this.tally].filter(([p]) => this.deps.data.ourTeam.players.includes(p)).map(([p, goals]) => ({ id: p.id, number: p.number, nickname: p.nickname, goals })),
+      exclusions: m.stats[0].exclusions,
+      saves: m.stats[0].saves,
+    };
+  }
+
+  /** Our keeper (for the penalties after the match). */
+  get keeperId(): string {
+    return this.match.setup.sides[0].keeper.id;
+  }
+
+  /** Those of ours who can take a penalty after the match: in the water or on the bench, not the ones sent off for good. */
+  shooters(): string[] {
+    const m = this.match;
+    return [...m.inPlay(0), ...m.benchOf(0), ...m.exclusions.filter((e) => e.swimmer.team === 0 && !e.forGame).map((e) => e.swimmer)].map((s) => s.player.id);
+  }
+
   private finish(): void {
     const m = this.match;
     const [ours, theirs] = m.score;
     const outcome = ours > theirs ? 'won' : ours < theirs ? 'lost' : 'draw';
     if (outcome === 'won') this.deps.sfx.crowd('win');
     else this.deps.sfx.crowd('lose');
+    // In the Copa there are no draws: penalties, right now.
+    if (this.cup && outcome === 'draw') this.banner('¡A PENALTIS!', 'neutral', `${ours}–${theirs} · se decide en la tanda`);
     const phrase = outcome === 'draw' ? '' : pickPhrase(this.deps.data, outcome === 'won' ? 'victoria' : 'derrota', () => this.rng.next(), this.rival.id, this.rival.name);
     const state = hud.get().match;
     if (state) hud.set({ match: { ...state, stats: [{ ...m.stats[0] }, { ...m.stats[1] }] } });

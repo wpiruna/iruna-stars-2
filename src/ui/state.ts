@@ -14,6 +14,10 @@ export type ScreenName =
   | 'friendlySetup'
   | 'squad'
   | 'tutorial'
+  | 'cup'
+  | 'cupPreview'
+  | 'cupOver'
+  | 'cupWon'
   | 'play'
   | 'shootoutResult'
   | 'matchResult';
@@ -42,6 +46,8 @@ export interface UiState {
   debugInfo: DebugInfo;
   /** The friendly being prepared: rival and referee (null = at random), before the convocatoria. */
   friendly: { rivalId: string; refereeId: string | null } | null;
+  /** What the convocatoria is for: a friendly, a cup about to be drawn, or the next match of the one in progress. */
+  squadFor: 'friendly' | 'cupNew' | 'cup';
   /** The title screen is playing its music (the 🔊 button). */
   introMusic: boolean;
 }
@@ -54,6 +60,7 @@ export const ui = createStore<UiState>({
   canInstall: false,
   device: 'keyboard',
   friendly: null,
+  squadFor: 'friendly',
   introMusic: false,
   debugInfo: {
     fps: 0,

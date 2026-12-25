@@ -4,6 +4,7 @@
  * (or the automatic choice) and is saved for the next match.
  */
 import { useState } from 'preact/hooks';
+import { nextRival, type CupState } from '../../app/cup';
 import { autoSquad, resolveSquad, squadProblems, type SavedSquad } from '../../app/squad';
 import { imageUrl, playerPlaceholder } from '../../data/images';
 import { KEEPER_STAT_ORDER, POSITION_LABEL, STAT_LABEL, STAT_ORDER, TRAIT_LABEL, type Player } from '../../data/model';
@@ -12,6 +13,9 @@ import { TacticPicker } from '../components/Tactics';
 import { useApp } from '../context';
 import { go, ui } from '../state';
 import { useStore } from '../store';
+
+/** Stands for no cup at all: nobody to play against. */
+const NO_CUP = { status: 'lost' } as CupState;
 
 type Role = 'starter' | 'keeper' | 'bench' | 'out';
 const ROLE_LABEL: Record<Role, string> = { starter: 'Titular', keeper: 'Portero', bench: 'Suplente', out: '' };
@@ -84,7 +88,7 @@ function Cap({ color, number }: { color: 'white' | 'blue'; number: number }) {
 
 export function SquadSetup() {
   const { data, save, actions } = useApp();
-  const { friendly } = useStore(ui);
+  const { friendly, squadFor } = useStore(ui);
   const team = data.ourTeam;
   const benchSize = data.rules.convocatoria.suplentes;
   const hand = data.tuning.ataque.zona.mano;
@@ -98,12 +102,15 @@ export function SquadSetup() {
   const [cap, setCap] = useState(save.settings.cap);
   const [tactic, setTactic] = useState(save.settings.tactic);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const rival = data.rivals.find((t) => t.id === friendly?.rivalId);
-  if (!friendly || !rival) {
+  // In the Copa the rival comes from the bracket; for a new one there is none until the draw.
+  const [cupRival] = useState(() => (squadFor === 'cup' ? nextRival(actions.loadCup().cup ?? NO_CUP)?.id : undefined));
+  const rival = data.rivals.find((t) => t.id === (squadFor === 'friendly' ? friendly?.rivalId : cupRival));
+  const back = squadFor === 'friendly' ? 'friendlySetup' : squadFor === 'cup' ? 'cupPreview' : 'cup';
+  if (squadFor !== 'cupNew' && !rival) {
     return (
       <section class="screen panel-screen">
-        <button class="btn btn--back" onClick={() => go('friendlySetup')}>
-          ‹ Elige rival
+        <button class="btn btn--back" onClick={() => go(squadFor === 'friendly' ? 'friendlySetup' : 'cup')}>
+          {squadFor === 'friendly' ? '‹ Elige rival' : '‹ La Copa'}
         </button>
       </section>
     );
@@ -123,7 +130,9 @@ export function SquadSetup() {
       draft.settings.cap = cap;
       draft.settings.tactic = tactic;
     });
-    actions.startMatch(friendly.rivalId, friendly.refereeId);
+    if (squadFor === 'cupNew') actions.newCup();
+    else if (squadFor === 'cup') actions.playCup();
+    else if (friendly) actions.startMatch(friendly.rivalId, friendly.refereeId);
   };
   const keeper = selected?.position === 'goalkeeper';
   const startersFull = squad.starters.length >= 6 && role !== 'starter';
@@ -131,12 +140,18 @@ export function SquadSetup() {
   return (
     <section class="screen panel-screen squad">
       <header class="panel-screen__header">
-        <button class="btn btn--back" onClick={() => go('friendlySetup')}>
+        <button class="btn btn--back" onClick={() => go(back)}>
           ‹ Volver
         </button>
         <h2 class="heading heading--big">Convocatoria</h2>
         <span class="squad__rival">
-          contra <Shield id={rival.id} code={rival.code} image={rival.shield} size={2} /> {rival.name}
+          {rival ? (
+            <>
+              contra <Shield id={rival.id} code={rival.code} image={rival.shield} size={2} /> {rival.name}
+            </>
+          ) : (
+            data.cup.nombre
+          )}
         </span>
         <span class="squad__count">
           <b class={squad.starters.length === 6 ? 'ok' : ''}>{squad.starters.length}/6</b> titulares ·{' '}
@@ -238,7 +253,7 @@ export function SquadSetup() {
               Automática
             </button>
             <button class="btn" disabled={problems.length > 0} onClick={play}>
-              ¡A jugar!
+              {squadFor === 'cupNew' ? '¡Al sorteo!' : '¡A jugar!'}
             </button>
           </div>
           {problems.length > 0 && <p class="hint squad__problems">{problems.join(' · ')}</p>}

@@ -27,6 +27,8 @@ import {
   watchInstallPrompt,
 } from './platform';
 import { AttackSession } from './attack';
+import { endedLevel, finishMatch, newCup, nextRival, recordOf, refreshCup, type CupState } from './cup';
+import { resolveSquad } from './squad';
 import { createIntro, IntroAudio } from './intro';
 import { MatchSession } from './match';
 import { DEFAULT_LAB_SETTINGS, PlaySession, type PlayRequest } from './play';
@@ -38,7 +40,7 @@ import { TutorialSession } from './tutorial';
 type Request =
   | PlayRequest
   | { kind: 'attack'; rivalId: string; scenario: AttackScenario }
-  | { kind: 'match'; rivalId: string; refereeId: string | null }
+  | { kind: 'match'; rivalId: string; refereeId: string | null; cup?: { round: string } }
   | { kind: 'tutorial'; lesson: LessonId; skipIntro?: boolean };
 
 export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement, uiHost: HTMLElement): Promise<void> {
@@ -165,14 +167,57 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     } else if (request.kind === 'match') {
       const rival = data.rivals.find((team) => team.id === request.rivalId) ?? data.rivals[0];
       if (!rival) return;
-      session = new MatchSession({ renderer, data, save, controller, sfx, onFinished: () => go('matchResult') }, rival, { refereeId: request.refereeId });
+      const { cup } = request;
+      const match: MatchSession = new MatchSession(
+        { renderer, data, save, controller, sfx, onFinished: () => (cup ? cupMatchOver(match, rival.id, cup.round) : go('matchResult')) },
+        rival,
+        { refereeId: request.refereeId, ...(cup ? { cup } : {}) },
+      );
+      session = match;
     } else {
-      session = new PlaySession({ renderer, data, save, controller, sfx, onFinished: () => go('shootoutResult') }, request, labSettings);
+      const cup = request.kind === 'shootout' ? request.cup : undefined;
+      session = new PlaySession({ renderer, data, save, controller, sfx, onFinished: () => (cup ? cupPenaltiesOver(cup.score) : go('shootoutResult')) }, request, labSettings);
     }
     session.layout(stage.viewport.width, stage.viewport.height);
     stage.root.addChild(session.view);
     backdrop.visible = false;
     go('play');
+  };
+
+  // --- The Copa ---------------------------------------------------------------------------------
+  const loadCup = (): { cup: CupState | null; broken: boolean } => {
+    const saved = save.get().cup;
+    if (!saved) return { cup: null, broken: false };
+    const cup = refreshCup(saved, data.rivals, data.referees);
+    return { cup, broken: cup === null };
+  };
+  const saveCup = (cup: CupState): void =>
+    save.update((draft) => {
+      // Over: it goes into the history, once.
+      if (cup.status !== 'playing' && draft.cup?.status === 'playing') draft.history.push(recordOf(cup, new Date().toISOString()));
+      draft.cup = cup;
+    });
+  /** Our match has ended: into the bracket, or straight to the penalties. */
+  const cupMatchOver = (match: MatchSession, rivalId: string, round: string): void => {
+    const { cup } = loadCup();
+    const report = match.report();
+    if (!cup) go('cup');
+    else if (report.score[0] === report.score[1]) {
+      saveCup(endedLevel(cup, report));
+      startSession({ kind: 'shootout', rivalId, cup: { round, score: report.score, shooters: match.shooters(), keeper: match.keeperId } });
+    } else {
+      saveCup(finishMatch(cup, report, data.referees, data.tuning.copa));
+      go('matchResult');
+    }
+  };
+  const cupPenaltiesOver = (score: [number, number]): void => {
+    const { cup } = loadCup();
+    const penalties = hud.get().result?.score;
+    if (!cup || !penalties) go('cup');
+    else {
+      saveCup(finishMatch(cup, { score, penalties: [penalties[0], penalties[1]], scorers: [], exclusions: 0, saves: 0 }, data.referees, data.tuning.copa));
+      go('shootoutResult');
+    }
   };
 
   stage.onResize((viewport) => {
@@ -230,10 +275,54 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
       void enterImmersive();
       startSession({ kind: 'match', rivalId, refereeId });
     },
-    exitPlay() {
+    loadCup,
+    newCup() {
+      const cup = newCup(data.ourTeam, data.rivals, data.referees, (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, new Date().toISOString());
+      save.update((draft) => {
+        draft.cup = cup;
+      });
+      go('cup');
+    },
+    cupSeen() {
+      save.update((draft) => {
+        if (draft.cup) draft.cup.seen = true;
+      });
+    },
+    playCup() {
+      const { cup } = loadCup();
+      const rival = cup ? nextRival(cup) : null;
+      if (!cup || !rival) {
+        go('cup');
+        return;
+      }
+      void enterImmersive();
+      const round = data.cup.rondas[cup.round] ?? '';
+      if (cup.pending) {
+        // The game was closed between the match and its penalties: the ones of the convocatoria take them.
+        const squad = resolveSquad(data.ourTeam, save.get().squad, data.rules.convocatoria.suplentes, data.tuning.ataque.zona.mano);
+        startSession({ kind: 'shootout', rivalId: rival.id, cup: { round, score: cup.pending, shooters: [...squad.field, ...squad.bench].map((p) => p.id), keeper: squad.keeper.id } });
+      } else startSession({ kind: 'match', rivalId: rival.id, refereeId: cup.referee, cup: { round } });
+    },
+    cupNext() {
       endSession();
       hud.set(emptyHud());
-      go('menu');
+      const status = save.get().cup?.status;
+      go(status === 'won' ? 'cupWon' : status === 'lost' ? 'cupOver' : 'cup');
+    },
+    poster() {
+      sfx.unlock();
+      sfx.play('horn', 0.6);
+    },
+    celebrateCup() {
+      sfx.unlock();
+      sfx.play('fanfare');
+      sfx.play('cheer', 1, 0.4);
+    },
+    exitPlay() {
+      const inCup = hud.get().cup !== null;
+      endSession();
+      hud.set(emptyHud());
+      go(inCup ? 'cup' : 'menu');
     },
     restartPlay() {
       // A lesson again: straight into the water, without its card.
@@ -308,7 +397,8 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
       actions.start();
     } else if (event.code === 'Escape' && screen !== 'title' && screen !== 'play') {
       // In play, Escape is the pause button and is handled by the controller.
-      if (screen === 'shootoutResult' || screen === 'matchResult') actions.exitPlay();
+      if ((screen === 'shootoutResult' || screen === 'matchResult') && hud.get().cup) actions.cupNext();
+      else if (screen === 'shootoutResult' || screen === 'matchResult') actions.exitPlay();
       else go('menu');
     }
   });
@@ -324,6 +414,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     entrenamiento: 'attackSetup',
     amistoso: 'friendlySetup',
     aprender: 'tutorial',
+    copa: 'cup',
   } as const;
   const requested = debugParam('pantalla');
   const scenario = debugParam('escenario');

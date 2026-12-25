@@ -1,4 +1,5 @@
-import { useRef } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
+import { nextRival } from '../../app/cup';
 import { Shield } from '../components/Shield';
 import { useApp, type AppActions } from '../context';
 import { go } from '../state';
@@ -14,7 +15,7 @@ interface Mode {
 }
 
 const MODES: Mode[] = [
-  { title: 'Copa de Euskal Herria', text: 'Cuartos, semifinal y final. Si pierdes, a casa.', phase: 'Fase E5' },
+  { title: 'Copa de Euskal Herria', text: 'Cuartos, semifinal y final. Si pierdes, a casa.', open: () => go('cup') },
   { title: 'Amistoso', text: 'Un partido entero contra el rival que elijas.', open: () => go('friendlySetup') },
   { title: 'Entrenamiento del jueves', text: 'Ataque, defensa, contras, superioridad e inferioridad contra un rival de verdad.', open: () => go('attackSetup') },
   { title: 'Tanda de penaltis', text: 'Cinco lanzamientos por equipo y muerte súbita.', open: () => go('shootoutSetup') },
@@ -24,6 +25,8 @@ export function Menu() {
   const { data, save, actions } = useApp();
   const passed = save.get().tutorial.length;
   const lessons = lessonsFor(data.tuning.tutorial).length;
+  const [{ cup }] = useState(() => actions.loadCup());
+  const cupRival = cup ? nextRival(cup) : null;
   const taps = useRef({ count: 0, last: 0 });
 
   // Five quick taps on the build label open the debug layer on a phone.
@@ -49,7 +52,7 @@ export function Menu() {
 
       <div class="menu__body">
         <ul class="menu__modes">
-          {MODES.map((mode) => (
+          {MODES.map((mode, i) => (
             <li>
               <button
                 class="btn btn--mode"
@@ -60,7 +63,9 @@ export function Menu() {
                 }}
               >
                 <span class="btn__title">{mode.title}</span>
-                <span class="btn__text">{mode.text}</span>
+                <span class="btn__text">
+                  {i === 0 && cup && cupRival ? `En marcha · ${data.cup.rondas[cup.round]}: ${cupRival.name}` : mode.text}
+                </span>
                 {mode.phase && <span class="btn__badge">Próximamente · {mode.phase}</span>}
               </button>
             </li>
@@ -104,7 +109,7 @@ export function Menu() {
       </div>
 
       <footer class="menu__footer" onClick={onBuildTap}>
-        Fase E4 · Defensa, rivales y tácticas · versión {__BUILD_ID__}
+        Fase E5 · Copa de Euskal Herria · versión {__BUILD_ID__}
       </footer>
     </section>
   );

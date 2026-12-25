@@ -19,8 +19,8 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 | E1 | El partido desde la grada: todo lo del I, con la vista nueva | Aprobada |
 | E2 | Ambiente y cuerpos vivos: rasgos de cada uno, gestos que faltan, árbitro andando por el borde, banquillo, cámaras de penalti y repetición, portada nueva | Aprobada |
 | E3 | Atacar: amagos, tiros de primeras, tiros según el puesto, duelo del boya. Miriam, entrenadora | Aprobada |
-| E4 | Defender a tiempo, ayudas, el defensor del boya, tácticas propias y rivales con carácter | En curso |
-| E5 | Copa de Euskal Herria | |
+| E4 | Defender a tiempo, ayudas, el defensor del boya, tácticas propias y rivales con carácter | Aprobada |
+| E5 | Copa de Euskal Herria: sorteo, cuadro, informe del rival, penaltis si hay empate, campeones o GAME OVER | En curso |
 | E6 | Personalidad y pulido | |
 
 ## 3. Vista (sustituye a GDD §16 en lo que toca a la cámara y los jugadores)
@@ -79,3 +79,15 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
   que les funciona y se preparan, con tope, para lo que repite el otro; Miriam lo avisa. Al final, el que pierde de dos o más presiona y el que
   gana se cierra.
 - Los avisos previos de gesto son solo del rival: a las acciones propias no se les añade retardo.
+
+## 5. La Copa (E5; sigue GDD §3.2 y §14)
+
+- Ocho equipos y sorteo puro, sin cabezas de serie. Convocatoria → sorteo → cuadro → cartel → informe → convocatoria → partido, hasta la final.
+- **Informe** de Emilio (es el presidente quien habla antes del partido; durante el juego, Miriam): dos jugadores a vigilar, que son los
+  mismos que llevan el ⚠ en el agua; cómo atacan y cómo defienden, sacado de su táctica y su jugada preferida de verdad; la táctica que mejor
+  ha salido contra equipos así, medida con el simulador; y cómo pita el árbitro. Si la hoja tiene un consejo para ese equipo, sale ese.
+- **Empate**: tanda en el momento, con los convocados que no estén expulsados.
+- Los otros cruces se simulan con el nivel de cada equipo; los marcadores están ajustados a 340 partidos del propio juego.
+- Lo jugado, jugado está: en un partido de Copa no hay «empezar de nuevo» en la pausa. Dejarlo a medias lo empieza de cero.
+- La Copa se guarda sola (también el empate pendiente de penaltis). Si un equipo que sigue vivo desaparece de la hoja, se avisa y se empieza
+  otra; si solo cambian su nombre, escudo o nivel, se ponen al día.

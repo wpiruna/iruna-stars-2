@@ -213,6 +213,8 @@ export interface HudState {
   lab: { shots: number; goals: number; saves: number; posts: number; misses: number; last: string } | null;
   attack: HudAttack | null;
   match: HudMatch | null;
+  /** A match of the Copa (or its penalties, with the score it ended level at): no starting it again. */
+  cup: { round: string; score?: [number, number] } | null;
   /** A goal replay is playing. */
   replay: boolean;
   goal: HudGoal | null;
@@ -245,6 +247,7 @@ export const emptyHud = (): HudState => ({
   lab: null,
   attack: null,
   match: null,
+  cup: null,
   replay: false,
   goal: null,
   bench: null,

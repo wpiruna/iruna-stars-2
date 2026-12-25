@@ -411,7 +411,7 @@ function LabPanel() {
 
 function PauseMenu() {
   const { actions } = useApp();
-  const { paused, mode, bench, timeouts, match, tutorial } = useStore(hud);
+  const { paused, mode, bench, timeouts, match, tutorial, cup } = useStore(hud);
   if (!paused || bench) return null;
   if (tutorial) {
     return (
@@ -462,7 +462,8 @@ function PauseMenu() {
             </span>
           </button>
         )}
-        <button class="btn" onClick={actions.restartPlay}>
+        {/* In the Copa what is played is played: no starting again from here. */}
+        {!cup && <button class="btn" onClick={actions.restartPlay}>
           {mode === 'lab'
             ? 'Reiniciar el laboratorio'
             : mode === 'attack'
@@ -470,9 +471,10 @@ function PauseMenu() {
               : mode === 'match'
                 ? 'Empezar el partido de nuevo'
                 : 'Empezar la tanda de nuevo'}
-        </button>
+        </button>}
         <button class="btn" onClick={actions.exitPlay}>
-          Salir al menú
+          {cup ? 'Dejarlo por ahora' : 'Salir al menú'}
+          {cup && <span class="btn__sub">{mode === 'match' ? 'La Copa se guarda; este partido empezará de cero' : 'La Copa se guarda; la tanda empezará de cero'}</span>}
         </button>
       </div>
     </div>
@@ -509,7 +511,7 @@ export function Play() {
 
 export function ShootoutResult() {
   const { actions } = useApp();
-  const { result, teams } = useStore(hud);
+  const { result, teams, cup } = useStore(hud);
   if (!result || !teams) return null;
   return (
     <section class={`screen result result--${result.won ? 'won' : 'lost'}`}>
@@ -527,14 +529,23 @@ export function ShootoutResult() {
           <span>{teams[1].name}</span>
         </div>
       </div>
+      {cup?.score && <p class="result__cup">{cup.round} · {cup.score[0]}–{cup.score[1]} en el partido, y en los penaltis…</p>}
       {result.phrase !== '' && <p class="result__phrase">«{result.phrase}»</p>}
       <div class="result__actions">
-        <button class="btn" onClick={actions.restartPlay}>
-          Otra tanda
-        </button>
-        <button class="btn" onClick={actions.exitPlay}>
-          Menú
-        </button>
+        {cup ? (
+          <button class="btn" onClick={actions.cupNext}>
+            Seguir ›
+          </button>
+        ) : (
+          <>
+            <button class="btn" onClick={actions.restartPlay}>
+              Otra tanda
+            </button>
+            <button class="btn" onClick={actions.exitPlay}>
+              Menú
+            </button>
+          </>
+        )}
       </div>
     </section>
   );
@@ -557,7 +568,7 @@ const cards = (s: HudMatchStats): string => [s.yellows > 0 ? `${s.yellows} 🟨`
 /** Final whistle: score, statistics and a line from the bench. */
 export function MatchResult() {
   const { actions } = useApp();
-  const { result, match } = useStore(hud);
+  const { result, match, cup } = useStore(hud);
   if (!result || !match) return null;
   const title = result.draw ? 'EMPATE' : result.won ? '¡VICTORIA!' : 'DERROTA';
   const stats = match.stats;
@@ -566,6 +577,7 @@ export function MatchResult() {
     <section class={`screen result result--match result--${result.draw ? 'draw' : result.won ? 'won' : 'lost'}`}>
       {/* Two columns so it all fits on a landscape screen: the result on the left, the statistics on the right. */}
       <div class="result__main">
+        {cup && <p class="result__cup">{cup.round}</p>}
         <h2 class="result__title">{title}</h2>
         <div class="result__score">
           <div>
@@ -582,12 +594,20 @@ export function MatchResult() {
         </div>
         {result.phrase !== '' && <p class="result__phrase">«{result.phrase}»</p>}
         <div class="result__actions">
-          <button class="btn" onClick={actions.restartPlay}>
-            Revancha
-          </button>
-          <button class="btn" onClick={actions.exitPlay}>
-            Menú
-          </button>
+          {cup ? (
+            <button class="btn" onClick={actions.cupNext}>
+              Seguir ›
+            </button>
+          ) : (
+            <>
+              <button class="btn" onClick={actions.restartPlay}>
+                Revancha
+              </button>
+              <button class="btn" onClick={actions.exitPlay}>
+                Menú
+              </button>
+            </>
+          )}
         </div>
       </div>
       {(stats || match.referee !== '') && (

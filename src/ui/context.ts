@@ -5,6 +5,7 @@ import type { GameData } from '../data/load';
 import type { SaveStore } from '../persist/storage';
 import type { LabSettings } from '../sim/duel/lab';
 import type { Tactic } from '../sim/match/defence';
+import type { CupState } from '../app/cup';
 import type { LessonId } from '../app/lessons';
 import type { AttackScenario } from './hud';
 
@@ -27,7 +28,20 @@ export interface AppActions {
   /** A full match against a rival (F3). */
   /** A friendly; `refereeId` null = a referee drawn at random. */
   startMatch(rivalId: string, refereeId?: string | null): void;
-  /** Leaves the game in progress and goes back to the menu. */
+  /** The saved Copa against today's teams; `broken`: there was one, but one of its teams is gone. */
+  loadCup(): { cup: CupState | null; broken: boolean };
+  /** The draw of a new Copa (the one in progress, if any, is lost). */
+  newCup(): void;
+  /** Its bracket has been seen as it is now. */
+  cupSeen(): void;
+  /** Our next match of the Copa, or its penalties if it ended level. */
+  playCup(): void;
+  /** After the result of a match of the Copa: the bracket, GAME OVER or champions. */
+  cupNext(): void;
+  /** Sounds of the match poster and of winning the cup. */
+  poster(): void;
+  celebrateCup(): void;
+  /** Leaves the game in progress and goes back to the menu (or to the bracket, in the Copa). */
   exitPlay(): void;
   /** Plays the same mode again from the start. */
   restartPlay(): void;

@@ -24,7 +24,8 @@ import type { ChargeQuality, ShotOutcome, ShotPlan } from '../sim/shooting/model
 import { emptyHud, hud, type BannerTone } from '../ui/hud';
 import { vibrate } from './platform';
 
-export type PlayRequest = { kind: 'shootout'; rivalId: string } | { kind: 'lab' };
+/** `cup`: a match of the Copa that ended level — its round and score, and the ones of ours who can shoot. */
+export type PlayRequest = { kind: 'shootout'; rivalId: string; cup?: { round: string; score: [number, number]; shooters: string[]; keeper: string } } | { kind: 'lab' };
 
 export interface PlayDeps {
   renderer: Renderer;
@@ -113,9 +114,14 @@ export class PlaySession {
       const rival = data.rivals.find((team) => team.id === request.rivalId) ?? (data.rivals[0] as Team);
       this.rival = rival;
       const count = data.rules.tandaPenaltis.lanzadores;
+      const { cup } = request;
+      // After a match, only whoever was in it (and has not been sent off for good) shoots.
+      const able = cup ? data.ourTeam.players.filter((p) => cup.shooters.includes(p.id)) : [];
+      const ours = able.length >= count ? { ...data.ourTeam, players: able } : data.ourTeam;
+      const keeper = (cup && data.ourTeam.players.find((p) => p.id === cup.keeper)) ?? pickKeeper(data.ourTeam);
       this.shootout = new Shootout({
         sides: [
-          { team: data.ourTeam, shooters: pickShooters(data.ourTeam, count), keeper: pickKeeper(data.ourTeam), human: true },
+          { team: data.ourTeam, shooters: pickShooters(ours, count), keeper, human: true },
           { team: rival, shooters: pickShooters(rival, count), keeper: pickKeeper(rival), human: false },
         ],
         first: this.rng.chance(0.5) ? 0 : 1,
@@ -130,6 +136,7 @@ export class PlaySession {
       });
       hud.set({
         ...emptyHud(),
+        cup: cup ? { round: cup.round, score: cup.score } : null,
         mode: 'shootout',
         kicksPerTeam: count,
         teams: [
@@ -137,7 +144,7 @@ export class PlaySession {
           { id: rival.id, name: rival.name, code: rival.code, shield: rival.shield, kicks: [] },
         ],
       });
-      this.banner('TANDA DE PENALTIS', 'neutral', `${data.ourTeam.code} – ${rival.code}`);
+      this.banner('TANDA DE PENALTIS', 'neutral', cup ? `${cup.round} · ${cup.score[0]}–${cup.score[1]} en el partido` : `${data.ourTeam.code} – ${rival.code}`);
     } else {
       this.lab = new Lab(this.field.goalRight, labSettings, duelTuning, data.tuning.penalti, this.rng.fork('lab'));
       hud.set({ ...emptyHud(), mode: 'lab', role: 'shooter', lab: { shots: 0, goals: 0, saves: 0, posts: 0, misses: 0, last: '' } });
