@@ -7,11 +7,11 @@ Léelos antes de tocar jugabilidad.
 
 Se trabaja por fases (GDD-II §2). Cada fase termina jugable, publicada y con su lista de pruebas en
 `docs/PRUEBAS/En.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
-Fase actual: **E6 (personalidad: celebraciones, tiro especial, vitrina y álbum)**, en curso, pedida por Julián el 25-12-2026 («que sean muy
-chulas»). La E5 (Copa) está publicada, con equipos inventados: Julián está reuniendo escudos y nombres de los de verdad y luego se cambian en
-la hoja. E4 y E3 aprobadas el 25-12-2026 (y los rasgos de los 19 y de Emilio, puestos);
-E2 y E1, el 24-12-2026 («va fluido y está bien»). E0 (las tres muestras)
-aprobada el 23-12-2026: Julián eligió el aspecto **cómic** y lee bien los números.
+Fases del plan: **todas hechas** (E6 aprobada el 25-12-2026: «está súper chulo, funciona muy bien»). En curso, pedida por Julián ese
+mismo día: **sonido profesional** (público, aplausos, gritos, árbitro y música); lo escuchó y lo aprobó («me gusta cómo está»).
+La Copa está con equipos inventados: Julián está reuniendo escudos y nombres de los de verdad y luego se cambian en la hoja. E3 y E4
+aprobadas el 25-12-2026; E1 y E2, el 24-12-2026 («va fluido y está bien»); E0, el 23-12-2026: eligió el aspecto **cómic** y lee bien los
+números.
 
 Publicado en <https://wpiruna.github.io/iruna-stars-2/> desde el repositorio público `wpiruna/iruna-stars-2`.
 Cada push a `main` convierte los datos, pasa los tests, compila y publica (`.github/workflows/publicar.yml`).
@@ -35,6 +35,7 @@ En el ordenador de Julián no hay `npm`: `node --run <guion>` hace lo mismo (Nod
 | `node --run typecheck` | `tsc --noEmit`. |
 | `node --run build` | datos → tipos → web (`dist/`) → HTML único (`dist/waterpolo.html`) → control de peso. |
 | `node --run preview` | Sirve `dist/` en `http://localhost:4173/iruna-stars-2/`. |
+| `node --run sonido` | Vuelve a montar el banco de sonidos y las músicas (necesita las grabaciones originales; ver `tools/sonido/LEEME.md`). |
 | `node --run atletas` | Vuelve a dibujar a los jugadores y a la gente del borde (dos o tres minutos; ver `tools/atletas/LEEME.md`). Solo si cambian gestos o cuerpos. |
 
 Depuración: `F3` o `º`, `?debug=1` en la dirección, o cinco toques sobre la línea de versión del menú.
@@ -103,7 +104,8 @@ src/app/session.ts     interfaz común de lo que se juega; play.ts (tanda y labo
                        cup.ts (la Copa como datos: sorteo, cuadro, cruces simulados, árbitros; pura) y report.ts (informe del rival; puro),
                        matchlog.ts (quién hizo qué, mejor y momentos), records.ts (carreras, récords, rivalidades), epilogue.ts
                        (cómo se cuenta) y special.ts (nombre del tiro especial); todo puro
-src/audio/sfx.ts       efectos sintetizados y ambiente; app/ambience.ts cuánto nadan; music.ts la música de la portada
+src/audio/sfx.ts       mezcla, ambiente, reacciones de la grada y efectos, con el banco de sonidos (banco.mp3 + banco.json, de tools/sonido);
+                       music.ts las músicas por pantalla; app/ambience.ts cuánto nadan
 src/persist/  src/ui/ (Preact)  src/debug/
 ```
 
@@ -330,13 +332,17 @@ Siguen vigentes salvo lo que diga el apartado anterior. «F1…F7» son las fase
   tras un gol, lo reproduce con zoom y a cámara lenta; al acabar devuelve el estado exacto (hay un test que lo exige).
 - Tras un gol el balón se queda dentro de la red (`keepInNet` en `src/sim/shooting/trajectory.ts`, común al partido,
   al entrenamiento y a la tanda); un tiro que no es gol acaba fuera. Hay un test con partidos reales.
-- Ambiente pedido por Julián: agua y público de fondo «sin ser molesto» (Ajustes → Ambiente: normal, bajo, sin). Niveles
-  medidos con un render sin altavoces (OfflineAudioContext en Chrome sin pantalla, RMS): fondo en ataque estático
-  ≈ −44 dBFS, −36 en una contra, efectos ≈ −32, silbato ≈ −26 (pico −23), pitido de gol ≈ −25. Si se toca, que el fondo quede siempre por debajo de los
-  efectos. Excepción pedida por Julián: la **ovación** de un gol nuestro (`Sfx.ovation`: sube el murmullo de toda la
-  grada unos 3 s, gritos de «¡gol!» con voces sintetizadas, silbidos y aplauso largo) va a ≈ −21 los dos primeros
-  segundos y ≈ −25…−30 durante la repetición; gol rival: lamento y su afición al fondo (≈ −32). El entrenamiento no
-  tiene público.
+- Sonido (pedido por Julián el 25-12-2026: «mucho más realista y más profesional»): `src/audio/banco.mp3` son grabaciones de dominio
+  público (gradas, piscina, chapuzones) y sonidos modelados (silbato, bocina, palo, red, balón), montados con `tools/sonido`. Todos
+  salen del banco igual de fuertes; el equilibrio está en `MIX` (`src/audio/sfx.ts`). Medido con `OfflineAudioContext` (dBFS, RMS):
+  ataque asentado ≈ −38, contra ≈ −29, silbato ≈ −20, gol nuestro ≈ −17 un par de segundos y aplauso bajando de −20 a −30, gol en
+  contra ≈ −18 y silencio, expulsión y penalti en contra ≈ −20 a −24; pico máximo ≈ −3. El fondo, siempre por debajo de los efectos
+  («sin ser molesto»: Ajustes → Ambiente). La grada: ovación con varias tomas, lamento, «¡uuuh!» en palos y paradas, bronca en
+  expulsiones y penaltis, protesta suelta en alguna falta, palmas al empezar cada periodo y en los ataques finales igualados. Nunca se
+  repite la misma toma dos veces seguidas. Cada árbitro tiene su silbato (`whistlePitch`) y la grada se aparta cuando pita.
+- Música (Gemini de Julián, instrumental): portada con 🔊, menús, Copa y campeones (`trackOf` en `src/app/game.ts`); en el partido no hay.
+  Ajustes → Música: normal, baja, sin música.
+- No descargar audios de BigSoundBank ni de OpenGameArt: piden que los asistentes de IA no lo hagan. Internet Archive sí.
 - Agua según cuánto se nada (Julián): `swimActivity` es la media de velocidades al cuadrado sobre 1,9² (≈ 1 en la contra,
   < 0,15 en el estático asentado; hay un test con partidos reales); `Sfx` la suaviza (sube en 0,3 s, baja en 1,1 s).
 - Gol en partido (Julián): pitido largo del árbitro 0,3 s después y rótulo arriba (`hud.goal`, `GoalHeadline` en

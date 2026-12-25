@@ -109,3 +109,13 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 - **Mejor del partido**, **momentos legendarios** (quince) y **récords** en el resultado, y guardados en **Vitrina y álbum** con las carreras
   de los nuestros, las rivalidades y los cromos (insignias: debut, primer gol o diez paradas, mejor de un partido y campeón).
 - Humor sobre compañeros de verdad, siempre amable: nada de físico ni de cosas que no han hecho.
+
+## 7. Sonido
+
+Sustituye a GDD §16 («todo sintetizado»): el público y el agua son grabaciones reales de dominio público; el silbato, la bocina, el palo,
+la red y el balón se calculan a partir de cómo suenan los de verdad. Fuentes y licencias en `tools/sonido/LEEME.md`.
+
+- La grada reacciona a lo que pasa: goles a favor y en contra, paradas, palos, tiros fuera, contras claras, robos, faltas, expulsiones y
+  penaltis. Anima con palmas al empezar cada periodo y en los últimos ataques de un partido igualado.
+- Lo que pasa a la izquierda de la pantalla suena a la izquierda; todo tiene el eco de una piscina cubierta.
+- Música en la portada, los menús, la Copa y la celebración de campeones. Durante el partido no: se tienen que oír la grada y el árbitro.

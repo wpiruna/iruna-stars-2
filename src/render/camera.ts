@@ -222,6 +222,12 @@ export class Camera implements ViewLens {
     return this.centreY + (SIN * this.nearOf(x, y) - COS * z) * this.scaleAt(x, y, z);
   }
 
+  /** Where a sound made there comes from: −1 left edge of the screen … 1 right edge (kept short of the ears). */
+  panOf(at: Vec2): number {
+    const side = (this.projectX(at.x, at.y) - this.centreX) / Math.max(1, this.centreX);
+    return Math.max(-1, Math.min(1, side)) * 0.7;
+  }
+
   /** A point of the world on screen. Without `out` it reuses one object: read it before the next call. */
   project(x: number, y: number, z = 0, out: Projected = this.spot): Projected {
     const near = this.nearOf(x, y);

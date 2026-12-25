@@ -271,6 +271,8 @@ export class MatchSession implements Session {
     );
     this.match.setup.lens = this.playView.camera;
     this.view = this.playView.view;
+    // Every referee blows his own whistle: always the same one, a little higher or lower.
+    deps.sfx.whistlePitch = 0.95 + ([...(referee?.id ?? '')].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 97, 7) / 97) * 0.1;
     // Water always; a crowd only for real matches (the labs are training).
     deps.sfx.startAmbience({ crowd: !lab });
     this.replay = lab ? null : new GoalReplay(this.match.all, this.match.keepers, this.match.ball, data.tuning.partido.repeticion.guardar);
@@ -820,18 +822,22 @@ export class MatchSession implements Session {
     this.playView.onEvent(event);
     this.observer?.(event);
     const m = this.match;
+    // Most of it happens where the ball is: left or right in the headphones too.
+    const pan = this.playView.camera.panOf(m.ball.pos);
     switch (event.type) {
       case 'whistle':
-        sfx.play('whistle');
+        sfx.play('whistle', 1, 0, pan);
         break;
       case 'horn':
         sfx.play('horn');
         break;
       case 'swimOffWon':
+        if (event.by.team === 0) sfx.crowd('stealUs');
         this.banner(event.by.team === 0 ? '¡SPRINT GANADO!' : 'SPRINT PERDIDO', event.by.team === 0 ? 'great' : 'bad');
         break;
       case 'advantage': {
         const ours = m.possession === 0;
+        if (ours && event.defenders <= 1 && !this.lab) sfx.crowd('chance');
         this.banner(event.defenders === 0 ? '¡SOLO ANTE EL PORTERO!' : `¡CONTRA ${event.attackers}x${event.defenders}!`, ours ? 'great' : 'bad', ours ? undefined : '¡Atrás!');
         break;
       }
@@ -872,7 +878,7 @@ export class MatchSession implements Session {
         }
         break;
       case 'stealTry':
-        if (!event.won) sfx.play('splash', event.onTime ? 0.35 : 0.5);
+        if (!event.won) sfx.play('splash', event.onTime ? 0.35 : 0.5, 0, pan);
         if (save.settings.vibration) vibrate(event.onTime ? [14, 30, 14] : 30);
         break;
       case 'blockTry':
@@ -967,16 +973,18 @@ export class MatchSession implements Session {
       }
       case 'phase':
         if (event.phase !== 'goal') this.playView.celebrate(null);
+        // The stand claps the sprint in, and pushes in the last attacks of a close match.
+        if (event.phase === 'swimOffReady' || (event.phase === 'positional' && m.possession === 0 && this.left < 150 && Math.abs(m.score[0] - m.score[1]) <= 1)) sfx.crowd('claps');
         if (event.phase === 'swimOffReady' && m.period > 1) this.banner(`${ORDINAL[m.period]} PERIODO`, 'neutral', '¡Machaca HABILIDAD en el sprint!');
         break;
       case 'fullTime':
         this.finish();
         break;
       case 'pass':
-        if (event.passer.team === 0) sfx.play('throw', 0.35);
+        sfx.play('throw', event.passer.team === 0 ? 0.35 : 0.15, 0, pan);
         break;
       case 'catch':
-        sfx.play('splash', 0.15);
+        sfx.play('catch', 1, 0, pan);
         // One of the two we were warned about has it (GDD §7, §14): somebody had better be on him.
         if (event.by.team === 1 && this.dangers.has(event.by.player) && m.phase === 'positional') this.playView.caption('⚠', 0xffd23f, { x: event.by.pos.x, y: event.by.pos.y - 0.5 }, 0.8);
         break;
@@ -985,32 +993,33 @@ export class MatchSession implements Session {
         this.lastShooterTeam = event.who.team;
         this.lastRelease = this.replay?.frame ?? -1;
         this.lastReleaseAt = { x: event.who.pos.x, y: event.who.pos.y };
-        sfx.play('throw', event.plan.speed / 26);
+        sfx.play('throw', Math.max(0.5, event.plan.speed / 26), 0, pan);
         if (event.who.team === 0 && save.settings.vibration) vibrate(18);
         break;
       case 'bounce':
-        sfx.play('splash', 0.6);
+        sfx.play('splash', 0.6, 0, pan);
         break;
       case 'splash':
-        sfx.play('splash', event.strength);
+        sfx.play('splash', event.strength, 0, pan);
         break;
       case 'block':
-        sfx.play('save');
+        sfx.play('save', 1, 0, pan);
         break;
       case 'frame':
-        sfx.play('post');
+        sfx.play('post', 1, 0, pan);
         break;
       case 'net':
-        sfx.play('net');
+        sfx.play('net', 1, 0, pan);
         break;
       case 'outcome': {
         // The crowd: applause for our keeper, an "ooh" for theirs on a good chance, "¡uuuh!" off the post.
         const difficulty = event.save ? 1 - event.save.probability : 0.5;
         if (event.outcome.type === 'save') {
-          sfx.play('save');
+          sfx.play('save', 1, 0, pan);
           if (this.lastShooterTeam === 1) sfx.crowd('saveUs', 0.4 + difficulty);
           else if (difficulty > 0.35) sfx.crowd('saveThem', 0.5 + difficulty);
         } else if (event.outcome.type === 'post') sfx.crowd('post');
+        else if (event.outcome.type === 'miss' && this.lastShooterTeam === 0) sfx.crowd('miss');
         else if (event.outcome.type === 'goal' && event.outcome.blunder) {
           // The Inseguro keeper's howler (GDD §10).
           this.playView.caption('¡CANTADA!', 0xffd23f, m.ball.pos, 1.4);
@@ -1029,14 +1038,14 @@ export class MatchSession implements Session {
         sfx.play('charge', 1);
         break;
       case 'fake':
-        sfx.play('splash', event.bitten || event.keeper ? 0.6 : 0.3);
+        sfx.play('splash', event.bitten || event.keeper ? 0.6 : 0.3, 0, pan);
         if (event.who.team === 0 && save.settings.vibration) vibrate(event.bitten || event.keeper ? [14, 30, 14] : 12);
         break;
       case 'pushChoice':
         sfx.play('click');
         break;
       case 'postFight':
-        sfx.play('splash', event.won ? 0.6 : 0.3);
+        sfx.play('splash', event.won ? 0.5 : 0.3, 0, pan);
         break;
       default:
         break;
@@ -1076,8 +1085,14 @@ export class MatchSession implements Session {
       this.coach('¡Cuidado, que lleva dos! Una más y a la calle.', who(event.by), 'Pausa › Banquillo');
     }
     // The crowd boos the referee when he sends one of ours off, and cheers the other way round.
-    if (event.sanction === 'ordinary') sfx.play('click', 0.4);
-    else sfx.crowd(ours ? 'exclusionUs' : 'exclusionThem');
+    if (event.sanction === 'ordinary') {
+      if (!ours && !event.offensive) sfx.crowd('foulUs');
+      return;
+    }
+    // One long blast for the foul (above), and three more: somebody has to leave the water.
+    sfx.play('whistleMore', 1, 0.52, this.playView.camera.panOf(at));
+    if (event.sanction === 'exclusion') sfx.crowd(ours ? 'exclusionUs' : 'exclusionThem');
+    else sfx.crowd(ours ? 'penaltyThem' : 'penaltyUs');
   }
 
   /** What a match of the Copa leaves behind (src/app/cup.ts). */

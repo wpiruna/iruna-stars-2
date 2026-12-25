@@ -26,6 +26,8 @@ const SettingsSchema = z.object({
   sound: z.boolean().default(true),
   /** Background of water and crowd: normal, low or none. */
   ambience: z.enum(['normal', 'bajo', 'no']).default('normal'),
+  /** Music of the menus and of the Copa: normal, low or none. */
+  music: z.enum(['normal', 'bajo', 'no']).default('normal'),
   difficulty: z.enum(['facil', 'normal', 'dificil']).default('normal'),
   /** Our cap (GDD §3.2): white with blue numbers or blue with white ones; the rival wears the other. */
   cap: z.enum(['white', 'blue']).default('white'),

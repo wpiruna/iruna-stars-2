@@ -110,6 +110,16 @@ export function Settings() {
           ]}
         />
         <Choice
+          label="Música"
+          hint="En los menús y en la Copa. Durante el partido solo se oyen la grada, el agua y el árbitro."
+          setting="music"
+          options={[
+            { value: 'normal', label: 'Normal' },
+            { value: 'bajo', label: 'Baja' },
+            { value: 'no', label: 'Sin música' },
+          ]}
+        />
+        <Choice
           label="Dificultad"
           hint="Cambia los reflejos y las decisiones del rival, no al árbitro."
           setting="difficulty"
@@ -119,10 +129,6 @@ export function Settings() {
             { value: 'dificil', label: 'Difícil' },
           ]}
         />
-        <p class="hint">
-          Los controles, el sonido y la dificultad se guardan ya, pero empiezan a notarse cuando lleguen el tiro (Fase 1)
-          y el partido (Fase 3).
-        </p>
         <div class="setting setting--danger">
           <div class="setting__label">
             <strong>Borrar la partida guardada</strong>

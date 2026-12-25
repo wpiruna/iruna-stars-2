@@ -324,7 +324,7 @@ export class PlaySession {
         sfx.play('whistle');
         break;
       case 'release':
-        sfx.play('throw', event.plan.speed / 26);
+        sfx.play('throw', Math.max(0.5, event.plan.speed / 26));
         if (save.settings.vibration && hud.get().role === 'shooter') vibrate(18);
         break;
       case 'bounce':
@@ -399,7 +399,7 @@ export class PlaySession {
       sfx.crowd('post');
     } else {
       this.banner(outcome.where === 'over' ? '¡ALTA!' : '¡FUERA!', ours ? 'bad' : 'great', ours ? detail : speed);
-      if (ours) sfx.crowd('saveThem', 0.6);
+      if (ours) sfx.crowd('miss');
     }
 
     if (this.lab) {

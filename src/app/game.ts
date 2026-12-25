@@ -1,6 +1,7 @@
 /** Wires everything together: data, saved settings, renderer, fixed-step loop, input and UI. */
 import { h, render } from 'preact';
 import { registerSW } from 'virtual:pwa-register';
+import { Jukebox, type Track } from '../audio/music';
 import { Sfx } from '../audio/sfx';
 import { FixedLoop } from '../core/loop';
 import { loadGameData } from '../data/load';
@@ -56,6 +57,10 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   const AMBIENCE = { normal: 1, bajo: 0.5, no: 0 } as const;
   sfx.enabled = save.settings.sound;
   sfx.ambienceLevel = AMBIENCE[save.settings.ambience];
+  const jukebox = new Jukebox(() => sfx.mix);
+  const musicVolume = (): number => (save.settings.sound ? { normal: 1, bajo: 0.45, no: 0 }[save.settings.music] : 0);
+  jukebox.setVolume(musicVolume());
+  sfx.onUnlock = () => jukebox.update();
 
   // Numbers, boards and captions are baked into textures: the fonts have to be ready before.
   try {
@@ -103,6 +108,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     sfx.enabled = saved.settings.sound;
     sfx.ambienceLevel = AMBIENCE[saved.settings.ambience];
     sfx.applyLevel();
+    jukebox.setVolume(musicVolume());
     touch.apply(saved.settings);
   });
 
@@ -134,6 +140,19 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
       touch.cue(controls);
     }
   });
+
+  /**
+   * The music of each screen. In the water there is none (the stand and the referee have to be
+   * heard), except when the cup is ours; and none either while the title screen has its own.
+   */
+  const trackOf = (screen: string): Track | null => {
+    if (screen === 'cupWon') return 'champions';
+    if (session) return lastRequest?.kind === 'champions' ? 'champions' : null;
+    if (screen === 'title' || screen === 'cupOver') return null;
+    const cup = screen === 'cup' || screen === 'cupPreview' || (screen === 'squad' && ui.get().squadFor !== 'friendly');
+    return cup ? 'preview' : 'menu';
+  };
+  ui.subscribe(() => jukebox.want(trackOf(ui.get().screen)));
 
   const endSession = (): void => {
     if (!session) return;
@@ -355,8 +374,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     },
     celebrateCup() {
       sfx.unlock();
-      sfx.play('fanfare');
-      sfx.play('cheer', 1, 0.4);
+      sfx.play('cheer', 1, 0.2);
     },
     exitPlay() {
       const inCup = hud.get().cup !== null;

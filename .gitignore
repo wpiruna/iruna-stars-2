@@ -25,3 +25,6 @@ data/generado/reglas.ajustes.json
 /fuentes-3d/
 /herramientas/
 /muestras/
+
+# Grabaciones originales del sonido (52 MB; se vuelven a bajar, ver tools/sonido/LEEME.md)
+/tools/sonido/originales/

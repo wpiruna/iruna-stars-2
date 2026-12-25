@@ -1,16 +1,22 @@
 /**
- * Sound effects synthesised with WebAudio (GDD §16): no audio files, nothing to license and
- * nothing to download. Everything is built from oscillators and filtered noise.
+ * The sound of the game: a bank of real recordings (crowd, water) and of modelled ones (whistle,
+ * horn, post, net, ball), built by tools/sonido, plus a few interface and celebration sounds made
+ * with oscillators. Everything goes through one mix: the hall of an indoor pool, and a limiter at
+ * the end so that a goal is loud without ever cracking.
  *
- * Besides the one-off effects there is a background (the "ambience"): the water moving with the
- * swimmers, the odd stroke splashing, and a crowd that murmurs, gets excited on a break and
- * reacts to goals, saves, the post and the referee. It is kept low on purpose.
+ * The background (the "ambience") is the water moving with the swimmers and a crowd that murmurs,
+ * warms up when a goal is near and reacts to what happens. It is kept low on purpose.
  */
+import bankUrl from './banco.mp3?url';
+import bank from './banco.json';
 
 export type SoundName =
+  /** The referee: a foul, one that costs more (exclusion, penalty) and a goal. */
   | 'whistle'
+  | 'whistleMore'
   | 'goalWhistle'
   | 'throw'
+  | 'catch'
   | 'splash'
   | 'post'
   | 'net'
@@ -32,55 +38,106 @@ export type CrowdMoment =
   | 'saveUs'
   | 'saveThem'
   | 'post'
+  | 'miss'
+  /** Somebody of ours alone in front of their keeper. */
+  | 'chance'
+  /** The referee: a plain foul on one of ours, exclusions and penalties for and against. */
+  | 'foulUs'
   | 'exclusionThem'
   | 'exclusionUs'
+  | 'penaltyThem'
+  | 'penaltyUs'
   | 'stealUs'
+  /** Clap, clap, clap-clap-clap. */
+  | 'claps'
   | 'win'
   | 'lose';
 
+export type ClipName = keyof typeof bank.clips;
+
 interface AmbienceNodes {
   bus: GainNode;
-  /** How loud the water is (it follows the swimming); the slow swell rides on `surface`. */
-  water: GainNode;
-  spray: GainNode;
-  crowd: GainNode | null;
+  /** The water: a pool at rest, and people swimming hard. */
+  swim: GainNode;
+  /** The stand: the murmur, and the warmer one on top. Null without a crowd. */
+  crowd: { out: GainNode; murmur: GainNode; warm: GainNode } | null;
   sources: AudioScheduledSourceNode[];
 }
 
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+interface ClipOptions {
+  /** −1 left … 1 right. */
+  pan?: number;
+  rate?: number;
+  /** How much of it bounces around the hall. */
+  hall?: number;
+  /** Only this many seconds of it, or (loops) this long in all. */
+  seconds?: number;
+  fadeIn?: number;
+  fadeOut?: number;
+  /** Duller, from further away (Hz). */
+  far?: number;
+  to?: AudioNode;
+}
 
-/** Level of the water with nobody swimming and with everybody sprinting (the old loudest). */
-const WATER_STILL = 0.018;
-const WATER_SPRINT = 0.07;
-/** Peak of the applause for one of our goals (Julián: an ovation, louder than the rest of the crowd). */
-const APPLAUSE_GOAL = 0.2;
-/** The murmur of the crowd: normal, and how high it goes while the stand celebrates a goal. */
-const CROWD_BASE = 0.02;
-const CROWD_OVATION = 0.15;
-/** The long goal whistle holds its level, so it starts a little lower than the short one. */
-const GOAL_WHISTLE = 0.085;
+const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
+const between = (a: number, b: number): number => a + (b - a) * Math.random();
+
+/**
+ * Levels, measured in the finished mix (dBFS, RMS): a set attack ≈ −38, a counter-attack ≈ −29,
+ * the whistle ≈ −20, a goal of ours ≈ −17 for a few seconds and then applause down to −30. Every clip of
+ * the bank is equally loud, so these are the whole balance.
+ */
+const MIX = {
+  murmur: 0.034,
+  warm: 0.1,
+  calm: 0.036,
+  swim: 0.15,
+  goal: 0.47,
+  applause: 0.19,
+  whistle: 0.42,
+  splash: 0.34,
+  stroke: 0.1,
+  ball: 0.5,
+  /** The sounds made with oscillators were balanced for this. */
+  synth: 0.75,
+} as const;
+
+/** Seconds a hall takes to swallow a sound, and how much of it comes back. */
+const HALL = { seconds: 1.7, level: 0.5 } as const;
 
 export class Sfx {
   enabled = true;
   /** Loudness of the background: 1 normal, 0.5 low, 0 none (Ajustes → Ambiente). */
   ambienceLevel = 1;
+  /** Each referee has his own whistle (0.95–1.05). */
+  whistlePitch = 1;
   private context: AudioContext | null = null;
   private master: GainNode | null = null;
+  private output: AudioNode | null = null;
+  private hall: AudioNode | null = null;
+  private synth: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  /** Four seconds of noise for the long loops (one second would be heard repeating). */
-  private bed: AudioBuffer | null = null;
-  /** A pre-baked round of applause: hundreds of claps would be too many nodes to schedule live. */
-  private applauseBuffer: AudioBuffer | null = null;
+  private bank: AudioBuffer | null = null;
+  private loading = false;
+  /** Where the bank starts in the decoded file (each browser trims an MP3 its own way). */
+  private offset = 0;
   private amb: AmbienceNodes | null = null;
-  /** The ambience asked for before audio was unlocked (a page opened straight into a match). */
+  /** The ambience asked for before there was any audio (a page opened straight into a match). */
   private wanted: { crowd: boolean } | null = null;
   private ducked = false;
   private strokeClock = 0;
   private ambienceTick = 0;
   /** The swimming, smoothed: it rises quickly with a sprint and settles slowly with the attack. */
   private activity = 0;
-  /** Until then (audio clock) the crowd is celebrating and its murmur is not touched. */
-  private ovationUntil = 0;
+  /** Until then (audio clock) the crowd is busy with something and its murmur is not touched. */
+  private busyUntil = 0;
+  /** The last take used of each kind: never the same one twice in a row. */
+  private readonly lastTake = new Map<string, ClipName>();
+  /** When the crowd last grumbled at a plain foul, or clapped along (audio clock). */
+  private grumbled = -99;
+  private clapped = -99;
+  /** Told when audio is first allowed (the music waits for it). */
+  onUnlock: (() => void) | null = null;
 
   /** Browsers only allow audio after a user gesture: call this from the first tap or key. */
   unlock(): void {
@@ -88,31 +145,98 @@ export class Sfx {
       if (!this.context) {
         const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (!Ctor) return;
-        this.context = new Ctor();
-        this.master = this.context.createGain();
-        this.master.gain.value = 0.55;
-        this.master.connect(this.context.destination);
-        // One second of white noise, reused by every noisy sound.
-        const length = this.context.sampleRate;
-        this.noise = this.context.createBuffer(1, length, this.context.sampleRate);
-        const data = this.noise.getChannelData(0);
-        for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
+        this.build(new Ctor());
+        this.onUnlock?.();
       }
-      if (this.context.state === 'suspended') void this.context.resume();
+      if (this.context?.state === 'suspended') void this.context.resume();
       if (this.wanted && !this.amb) this.startAmbience(this.wanted);
     } catch {
       this.context = null;
     }
   }
 
-  /** For the intro music: the audio context and the main output (null until audio is unlocked). */
+  private build(ctx: AudioContext): void {
+    this.context = ctx;
+    this.master = ctx.createGain();
+    // The limiter: it only works when everything happens at once.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -9;
+    limiter.knee.value = 5;
+    limiter.ratio.value = 14;
+    limiter.attack.value = 0.003;
+    limiter.release.value = 0.22;
+    this.master.connect(limiter).connect(ctx.destination);
+    this.output = limiter;
+    this.synth = ctx.createGain();
+    this.synth.gain.value = MIX.synth;
+    this.synth.connect(this.master);
+    const hall = ctx.createConvolver();
+    hall.buffer = this.makeHall(ctx);
+    const back = ctx.createGain();
+    back.gain.value = HALL.level;
+    hall.connect(back).connect(this.master);
+    this.hall = hall;
+    // One second of white noise, reused by every noisy sound made here.
+    this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const data = this.noise.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+    void this.loadBank(ctx);
+  }
+
+  private async loadBank(ctx: AudioContext): Promise<void> {
+    if (this.bank || this.loading) return;
+    this.loading = true;
+    try {
+      const decoded = await ctx.decodeAudioData(await (await fetch(bankUrl)).arrayBuffer());
+      // The click at the start says where the file really begins.
+      const data = decoded.getChannelData(0);
+      const end = Math.floor(0.25 * decoded.sampleRate);
+      let at = 0;
+      while (at < end && Math.abs(data[at] ?? 0) < 0.35) at++;
+      this.offset = at < end ? at / decoded.sampleRate - bank.sync : 0;
+      this.bank = decoded;
+      if (this.wanted && !this.amb) this.startAmbience(this.wanted);
+    } catch {
+      // Without the bank the game goes on with the few sounds made here.
+    }
+    this.loading = false;
+  }
+
+  /** The echo of an indoor pool: a few walls first, and then a tail that loses its brightness. */
+  private makeHall(ctx: AudioContext): AudioBuffer {
+    const rate = ctx.sampleRate;
+    const length = Math.floor(HALL.seconds * rate);
+    const buffer = ctx.createBuffer(2, length, rate);
+    for (let side = 0; side < 2; side++) {
+      const data = buffer.getChannelData(side);
+      let low = 0;
+      for (let i = 0; i < length; i++) {
+        const t = i / length;
+        // One-pole low-pass that closes as the sound dies out.
+        low += (Math.random() * 2 - 1 - low) * (0.6 - 0.5 * t);
+        data[i] = low * Math.pow(10, -3 * t) * Math.min(1, i / (0.02 * rate)) * 0.06;
+      }
+      for (const [ms, level] of [[17, 0.3], [29, 0.24], [43, 0.2], [61, 0.14], [88, 0.1]] as const) {
+        const i = Math.floor((ms + side * 3.7) * 0.001 * rate);
+        data[i] = (data[i] ?? 0) + level * (side ? -1 : 1);
+      }
+    }
+    return buffer;
+  }
+
+  /** For the music: the audio context and the main output (null until audio is unlocked). */
   get mix(): { context: AudioContext; input: AudioNode } | null {
     return this.context && this.master ? { context: this.context, input: this.master } : null;
   }
 
-  /** Also sends everything to `node` (recording the intro with its sound). */
+  /** The recordings are in memory: from here on everything sounds. */
+  get ready(): boolean {
+    return this.bank !== null;
+  }
+
+  /** Also sends everything to `node` (recording the game with its sound). */
   tap(node: AudioNode): void {
-    this.master?.connect(node);
+    this.output?.connect(node);
   }
 
   /** In the background the game is silent. */
@@ -128,6 +252,64 @@ export class Sfx {
   }
 
   // ------------------------------------------------------------------------------------------
+  // The bank
+  // ------------------------------------------------------------------------------------------
+
+  /** Plays a sound of the bank at `at` (audio clock). Loops need `seconds`. */
+  private clip(name: ClipName, at: number, gain: number, options: ClipOptions = {}): void {
+    const ctx = this.context;
+    if (!ctx || !this.bank || gain <= 0) return;
+    const [start = 0, length = 0, loops] = bank.clips[name] as number[];
+    const rate = options.rate ?? 1;
+    const source = ctx.createBufferSource();
+    source.buffer = this.bank;
+    source.playbackRate.value = rate;
+    const seconds = Math.min(options.seconds ?? Infinity, loops ? 60 : length / rate);
+    const from = this.offset + start;
+    if (loops) {
+      source.loop = true;
+      source.loopStart = from;
+      source.loopEnd = from + length;
+    }
+    const envelope = ctx.createGain();
+    const { fadeIn = 0, fadeOut = loops || seconds < length / rate ? 0.3 : 0 } = options;
+    envelope.gain.setValueAtTime(fadeIn > 0 ? 0 : gain, at);
+    if (fadeIn > 0) envelope.gain.linearRampToValueAtTime(gain, at + fadeIn);
+    if (fadeOut > 0) {
+      envelope.gain.setValueAtTime(gain, at + Math.max(fadeIn, seconds - fadeOut));
+      envelope.gain.linearRampToValueAtTime(0, at + seconds);
+    }
+    let tail: AudioNode = source.connect(envelope);
+    if (options.far) tail = tail.connect(this.filter(ctx, 'lowpass', options.far, 0.5));
+    if (options.pan) tail = tail.connect(this.panner(ctx, options.pan));
+    tail.connect(options.to ?? (this.master as GainNode));
+    if (options.hall && this.hall) {
+      const send = ctx.createGain();
+      // The echo of the crowd follows its volume too.
+      send.gain.value = options.hall * (options.to ? this.busLevel() : 1);
+      tail.connect(send).connect(this.hall);
+    }
+    source.start(at, from + (loops ? Math.random() * length : 0));
+    source.stop(at + seconds + 0.02);
+  }
+
+  private panner(ctx: AudioContext, pan: number): AudioNode {
+    // Old iPhones have no panner: straight through.
+    if (typeof ctx.createStereoPanner !== 'function') return ctx.createGain();
+    const node = ctx.createStereoPanner();
+    node.pan.value = Math.max(-1, Math.min(1, pan));
+    return node;
+  }
+
+  /** One of several takes of the same thing, never the last one. */
+  private take(kind: string, ...names: ClipName[]): ClipName {
+    const fresh = names.filter((name) => name !== this.lastTake.get(kind));
+    const name = fresh[Math.floor(Math.random() * fresh.length)] ?? (names[0] as ClipName);
+    this.lastTake.set(kind, name);
+    return name;
+  }
+
+  // ------------------------------------------------------------------------------------------
   // Ambience: water and crowd
   // ------------------------------------------------------------------------------------------
 
@@ -137,67 +319,47 @@ export class Sfx {
     this.wanted = options;
     const ctx = this.context;
     const master = this.master;
-    if (!ctx || !master) return;
+    if (!ctx || !master || !this.bank) return;
     try {
-      this.bed ??= this.makeNoise(ctx, 4);
-      // Baked now, while the match is being set up, not at the first goal (a hitch on a phone).
-      if (options.crowd) this.applauseBuffer ??= this.makeApplause(ctx);
       const now = ctx.currentTime;
       const bus = ctx.createGain();
       bus.gain.setValueAtTime(0.0001, now);
       bus.gain.setTargetAtTime(this.busLevel(), now, 0.8);
       bus.connect(master);
       const sources: AudioScheduledSourceNode[] = [];
-
-      // Water: a low wash that swells slowly like the surface, and a hiss of spray with the swimming.
-      const water = ctx.createGain();
-      water.gain.value = WATER_STILL;
-      const surface = ctx.createGain();
-      surface.gain.value = 1;
-      const waterSource = this.loopSource(ctx, this.bed);
-      const low = this.filter(ctx, 'lowpass', 620, 0.5);
-      waterSource.connect(low).connect(surface).connect(water).connect(bus);
-      const spray = ctx.createGain();
-      spray.gain.value = 0;
-      waterSource.connect(this.filter(ctx, 'bandpass', 2300, 0.7)).connect(spray).connect(bus);
-      const swell = ctx.createOscillator();
-      swell.frequency.value = 0.17;
-      const swellDepth = ctx.createGain();
-      swellDepth.gain.value = 0.3;
-      swell.connect(swellDepth).connect(surface.gain);
-      sources.push(waterSource, swell);
-
-      // Crowd: a murmur around voice frequencies, with a little babble in it.
-      let crowd: GainNode | null = null;
+      // The same recording on each side, but at different moments of it: it opens up all around.
+      const bed = (name: ClipName, out: AudioNode, gain: number, sides: readonly number[]): GainNode => {
+        const node = ctx.createGain();
+        node.gain.value = gain;
+        node.connect(out);
+        const [start = 0, length = 0] = bank.clips[name] as number[];
+        sides.forEach((pan, i) => {
+          const source = ctx.createBufferSource();
+          source.buffer = this.bank;
+          source.loop = true;
+          source.loopStart = this.offset + start;
+          source.loopEnd = source.loopStart + length;
+          source.playbackRate.value = 1 + 0.03 * i;
+          source.connect(this.panner(ctx, pan)).connect(node);
+          source.start(now, source.loopStart + ((Math.random() + i) * length) / sides.length);
+          sources.push(source);
+        });
+        return node;
+      };
+      bed('calma', bus, MIX.calm, [0]);
+      const swim = bed('nadar', bus, 0, [-0.5, 0.5]);
+      let crowd: AmbienceNodes['crowd'] = null;
       if (options.crowd) {
-        crowd = ctx.createGain();
-        crowd.gain.value = 0.025;
-        const crowdSource = this.loopSource(ctx, this.bed, 1.7);
-        crowdSource.connect(this.filter(ctx, 'bandpass', 430, 1.1)).connect(crowd);
-        const upper = ctx.createGain();
-        upper.gain.value = 0.45;
-        crowdSource.connect(this.filter(ctx, 'bandpass', 1050, 1.6)).connect(upper).connect(crowd);
-        crowd.connect(bus);
-        for (const [rate, depth] of [
-          [2.9, 0.006],
-          [5.3, 0.004],
-        ] as const) {
-          const babble = ctx.createOscillator();
-          babble.frequency.value = rate;
-          const amount = ctx.createGain();
-          amount.gain.value = depth;
-          babble.connect(amount).connect(crowd.gain);
-          sources.push(babble);
-        }
-        sources.push(crowdSource);
+        const out = ctx.createGain();
+        out.connect(bus);
+        crowd = { out, murmur: bed('murmullo', out, MIX.murmur, [-0.75, 0.75]), warm: bed('animado', out, 0, [-0.6, 0.6]) };
       }
-      for (const source of sources) {
-        if (source instanceof AudioBufferSourceNode) source.start(now, Math.random() * 3);
-        else source.start(now);
-      }
-      this.amb = { bus, water, spray, crowd, sources };
+      this.amb = { bus, swim, crowd, sources };
       this.strokeClock = 0.5;
       this.activity = 0;
+      this.busyUntil = 0;
+      this.grumbled = -99;
+      this.clapped = -99;
     } catch {
       this.amb = null;
     }
@@ -236,12 +398,12 @@ export class Sfx {
 
   private busLevel(): number {
     if (!this.enabled) return 0.0001;
-    return Math.max(0.0001, 2.8 * this.ambienceLevel * (this.ducked ? 0.25 : 1));
+    return Math.max(0.0001, this.ambienceLevel * (this.ducked ? 0.25 : 1));
   }
 
   /**
    * Every step: `activity` 0–1 is how hard the swimmers are swimming (louder water, more
-   * strokes splashing), `tension` 0–1 how close a goal feels (the crowd gets louder).
+   * strokes splashing), `tension` 0–1 how close a goal feels (the crowd warms up).
    * Julián: the water as loud as before with many swimming fast, quieter once the positions
    * settle. It rises in a third of a second and takes a second or two to calm down.
    */
@@ -252,24 +414,39 @@ export class Sfx {
     const target = clamp01(activity);
     this.activity += (target - this.activity) * (1 - Math.exp(-dt / (target > this.activity ? 0.3 : 1.1)));
     const a = this.activity;
-    // Strokes: the odd splash from somebody swimming hard.
+    const now = ctx.currentTime;
+    // Strokes: the odd splash from somebody swimming hard, here or there.
     this.strokeClock -= dt;
     if (this.strokeClock <= 0) {
-      this.strokeClock = (0.25 + 1.2 * (1 - a)) * (0.5 + Math.random());
-      if (a > 0.12) {
-        const now = ctx.currentTime;
-        const pitch = 900 + Math.random() * 1600;
-        this.burst(now, 0.12 + Math.random() * 0.12, (0.012 + 0.03 * a) * (0.6 + 0.4 * Math.random()), { type: 'bandpass', from: pitch, to: pitch * 0.45, q: 0.9 }, amb.bus);
-      }
+      this.strokeClock = (0.22 + 1.1 * (1 - a)) * between(0.5, 1.5);
+      if (a > 0.12) this.stroke(now, MIX.stroke * (0.3 + 0.7 * a) * between(0.5, 1), between(-0.8, 0.8), amb.bus);
     }
     // The continuous parts only need a few updates a second.
     this.ambienceTick += dt;
     if (this.ambienceTick < 0.1) return;
     this.ambienceTick = 0;
-    const now = ctx.currentTime;
-    amb.water.gain.setTargetAtTime(WATER_STILL + (WATER_SPRINT - WATER_STILL) * a, now, 0.25);
-    amb.spray.gain.setTargetAtTime(0.016 * a, now, 0.25);
-    if (now >= this.ovationUntil) amb.crowd?.gain.setTargetAtTime(CROWD_BASE + 0.04 * clamp01(tension), now, 0.6);
+    amb.swim.gain.setTargetAtTime(MIX.swim * a, now, 0.25);
+    if (amb.crowd && now >= this.busyUntil) {
+      const t = clamp01(tension);
+      amb.crowd.murmur.gain.setTargetAtTime(MIX.murmur * (1 + 0.5 * t), now, 0.6);
+      // Going up it takes a moment; going down, longer: a stand does not go quiet at once.
+      amb.crowd.warm.gain.setTargetAtTime(MIX.warm * t * t, now, t > 0.4 ? 0.5 : 1.3);
+    }
+  }
+
+  private stroke(at: number, gain: number, pan: number, to?: AudioNode): void {
+    this.clip(this.take('stroke', 'brazada1', 'brazada2', 'brazada3', 'brazada4'), at, gain, { rate: between(0.82, 1.18), pan, hall: 0.12, ...(to ? { to } : {}) });
+  }
+
+  /** The stand on its feet: the warm murmur jumps to `level` and comes down after `seconds`. */
+  private rouse(now: number, level: number, seconds: number, settle = 1.4): void {
+    const warm = this.amb?.crowd?.warm.gain;
+    if (!warm) return;
+    warm.cancelScheduledValues(now);
+    warm.setValueAtTime(warm.value, now);
+    warm.setTargetAtTime(level, now, 0.12);
+    warm.setTargetAtTime(MIX.warm * 0.1, now + seconds, settle);
+    this.busyUntil = Math.max(this.busyUntil, now + seconds + settle);
   }
 
   /** The crowd reacts. Quiet if there is no crowd (training) or no ambience. */
@@ -278,58 +455,111 @@ export class Sfx {
     const ctx = this.context;
     if (!this.enabled || !ctx || ctx.state !== 'running') return;
     if (!amb?.crowd || this.ambienceLevel <= 0) {
-      // Without a crowd, the old short reactions to goals.
+      // Without a crowd, a short reaction to goals.
       if (moment === 'goalUs') this.play('cheer');
       else if (moment === 'goalThem') this.play('groan');
       return;
     }
-    const bus = amb.bus;
+    const to = amb.crowd.out;
     const now = ctx.currentTime;
     const k = clamp01(strength);
+    const applause = (at: number, seconds: number, gain: number, fadeIn = 0.5): void => {
+      for (const pan of [-0.6, 0.6]) this.clip('aplauso', at, gain, { to, pan, seconds, fadeIn, fadeOut: seconds * 0.45, rate: between(0.96, 1.05), hall: 0.08 });
+    };
+    const whistles = (at: number, gain: number): void => this.clip('silbidos', at, gain, { to, pan: between(-0.8, 0.8), rate: between(0.88, 1.15), hall: 0.2 });
+    const ooh = (gain: number, rate = 1): void => {
+      this.clip(this.take('ooh', 'uuh1', 'uuh2', 'uuh3'), now, gain, { to, pan: -0.3, rate: rate * between(0.96, 1.04), hall: 0.16 });
+      this.clip(this.take('ooh', 'uuh1', 'uuh2', 'uuh3'), now + between(0.05, 0.14), gain * 0.7, { to, pan: 0.45, rate: rate * between(0.94, 1.02), hall: 0.16 });
+    };
+    const boo = (gain: number, seconds?: number): void => {
+      const cut = seconds ? { seconds, fadeOut: seconds * 0.5 } : {};
+      this.clip(this.take('boo', 'buu1', 'buu2'), now + 0.08, gain, { to, pan: -0.35, rate: between(0.95, 1.04), hall: 0.12, ...cut });
+      this.clip(this.take('boo', 'buu1', 'buu2'), now + 0.24, gain * 0.7, { to, pan: 0.45, rate: between(0.95, 1.04), hall: 0.12, ...cut });
+    };
     try {
       switch (moment) {
         case 'goalUs':
-        case 'win':
-          // The whole stand celebrates (Julián): an ovation that lasts through the replay.
-          this.ovation(now, k, moment === 'win' ? 6 : 9);
+        case 'win': {
+          // The whole stand goes up (Julián): two crowds at once, whistles, and applause through the replay.
+          const seconds = moment === 'win' ? 9 : 11;
+          this.rouse(now, MIX.warm * 1.6 * k, 4.5, 2);
+          this.clip(this.take('goal', 'gol1', 'gol2', 'gol3'), now, MIX.goal * k, { to, pan: -0.4, rate: between(0.97, 1.03), hall: 0.14 });
+          this.clip(this.take('goal', 'gol1', 'gol2', 'gol3'), now + between(0.06, 0.16), MIX.goal * 0.8 * k, { to, pan: 0.4, rate: between(0.97, 1.03), hall: 0.14 });
+          for (let i = 0; i < 3; i++) whistles(now + between(0.6, 4), 0.12 * k);
+          applause(now + 0.9, seconds, MIX.applause * k, 1.4);
+          if (moment === 'win') this.clip('bravo', now + 2.6, 0.4 * k, { to, hall: 0.1 });
           break;
+        }
         case 'goalThem':
           // Disappointment at home, and their few supporters celebrating at the far end.
-          this.burst(now, 1.3, 0.12 * k, { type: 'bandpass', from: 650, to: 340, q: 0.8, swell: 0.12 }, bus);
-          this.cheer(now + 0.15, 0.35 * k, 2.2, { voices: 7, far: true });
-          this.applause(now + 0.4, 4, APPLAUSE_GOAL * 0.4 * k);
+          this.rouse(now, 0.01, 1.5, 1.5);
+          this.clip('lamento', now + 0.08, 0.3 * k, { to, rate: between(0.95, 1.03), hall: 0.16 });
+          this.clip(this.take('goal', 'gol3', 'gol2'), now + 0.12, 0.13 * k, { to, pan: 0.8, far: 1900, hall: 0.3, seconds: 4, fadeOut: 2 });
           break;
         case 'saveUs':
-          // "¡Uaaah!" and applause for our keeper.
-          this.burst(now, 1.2, 0.21 * k, { type: 'bandpass', from: 480, to: 1000, q: 0.7, swell: 0.18 }, bus);
-          this.applause(now + 0.25, 1.8, 0.18 * k);
+          // "¡Uuuuh!" and applause for our keeper.
+          this.rouse(now, MIX.warm * 0.8 * k, 1.4);
+          ooh(0.32 * k);
+          this.clip('bravo', now + 0.4, 0.27 * k, { to, pan: 0.2, rate: between(0.97, 1.04), hall: 0.08 });
           break;
         case 'saveThem':
-          this.burst(now, 1.0, 0.1 * k, { type: 'bandpass', from: 900, to: 430, q: 0.8, swell: 0.1 }, bus);
+        case 'miss':
+          ooh((moment === 'miss' ? 0.16 : 0.24) * k, 0.94);
           break;
         case 'post':
-          // "¡Uuuuh!": up, then down.
-          this.burst(now, 0.5, 0.17 * k, { type: 'bandpass', from: 420, to: 760, q: 1, swell: 0.12 }, bus);
-          this.burst(now + 0.45, 0.8, 0.14 * k, { type: 'bandpass', from: 760, to: 380, q: 1, swell: 0.05 }, bus);
+          this.rouse(now, MIX.warm * 0.9 * k, 1.2);
+          ooh(0.42 * k, 1.02);
+          this.clip('susto', now, 0.2 * k, { to, pan: 0.1, hall: 0.1 });
+          break;
+        case 'chance':
+          this.rouse(now, MIX.warm * 1.1 * k, 1.6);
+          this.clip('susto', now, 0.2 * k, { to, rate: between(0.95, 1.05), hall: 0.12 });
+          break;
+        case 'foulUs':
+          // A grumble now and then; at every foul it would be a nuisance.
+          if (now - this.grumbled < 14 || Math.random() > 0.4) break;
+          this.grumbled = now;
+          boo(0.11 * k, 1.5);
           break;
         case 'exclusionThem':
-          this.burst(now, 0.8, 0.07 * k, { type: 'bandpass', from: 700, to: 1000, q: 0.7, swell: 0.12 }, bus);
-          this.applause(now + 0.1, 1.0, 0.06 * k);
+          this.rouse(now, MIX.warm * 0.7, 1.5);
+          this.clip('bravo', now + 0.15, 0.2 * k, { to, pan: -0.2, seconds: 2.6, fadeOut: 1.4, hall: 0.08 });
+          break;
+        case 'penaltyUs':
+          this.rouse(now, MIX.warm * 1.2, 2.5);
+          this.clip('gol3', now, 0.22 * k, { to, pan: -0.3, seconds: 2.6, fadeOut: 1.6, hall: 0.12 });
+          applause(now + 0.3, 3.5, 0.16 * k);
           break;
         case 'exclusionUs':
-          // Booing the referee, and a couple of whistles.
-          this.burst(now, 1.5, 0.15 * k, { type: 'bandpass', from: 300, to: 260, q: 2.2, swell: 0.25 }, bus);
-          for (let i = 0; i < 3; i++) {
-            const at = now + 0.15 + Math.random() * 0.8;
-            const f = 2400 + Math.random() * 900;
-            this.tone(f, at, 0.28, 0.02 * k, 'sine', { attack: 0.03, to: f * 1.25 }, bus);
-          }
+          // Booing the referee, and a whistle or two.
+          this.grumbled = now;
+          boo(0.21 * k);
+          whistles(now + between(0.4, 1.2), 0.1 * k);
+          break;
+        case 'penaltyThem':
+          this.grumbled = now;
+          boo(0.29 * k);
+          for (let i = 0; i < 3; i++) whistles(now + between(0.2, 2.6), 0.14 * k);
           break;
         case 'stealUs':
-          this.burst(now, 0.6, 0.05 * k, { type: 'bandpass', from: 650, to: 900, q: 0.7, swell: 0.1 }, bus);
+          this.rouse(now, MIX.warm * 0.8, 1.2);
+          applause(now + 0.05, 1.8, 0.08 * k, 0.2);
           break;
+        case 'claps': {
+          if (now - this.clapped < 25) break;
+          this.clapped = now;
+          // Four rounds, a little louder and a little faster each time.
+          let at = now + 0.2;
+          for (let round = 0; round < 4; round++) {
+            const beat = 0.46 - 0.02 * round;
+            for (const [i, step] of [0, 1, 2, 2.5, 3].entries()) this.clip('palmas', at + step * beat, (0.1 + 0.025 * round) * k, { to, pan: i % 2 ? 0.3 : -0.3, rate: between(0.93, 1.07), hall: 0.2 });
+            at += 4 * beat;
+          }
+          break;
+        }
         case 'lose':
-          this.applause(now, 2.2, 0.06 * k);
+          this.clip('lamento', now, 0.16 * k, { to, hall: 0.16 });
+          applause(now + 1, 5, 0.09 * k, 1);
           break;
       }
     } catch {
@@ -337,184 +567,13 @@ export class Sfx {
     }
   }
 
-  /**
-   * A goal of ours: the murmur of the whole crowd rises and holds for a few seconds, they shout it
-   * ("¡gooool!"), a few whistle, and then a long round of applause (`seconds`) through the replay.
-   */
-  private ovation(now: number, k: number, seconds: number): void {
-    const amb = this.amb;
-    if (!amb?.crowd) return;
-    const crowd = amb.crowd.gain;
-    crowd.cancelScheduledValues(now);
-    crowd.setValueAtTime(crowd.value, now);
-    crowd.setTargetAtTime(CROWD_BASE + (CROWD_OVATION - CROWD_BASE) * k, now, 0.15);
-    crowd.setTargetAtTime(CROWD_BASE, now + 3.4, 1.3);
-    this.ovationUntil = now + 6;
-    this.cheer(now, k, 3.4, { voices: 18, far: false });
-    for (let i = 0; i < 4; i++) {
-      // Two fingers in the mouth: a whistle that goes up and comes down.
-      const at = now + 0.5 + Math.random() * 2.4;
-      const f = 2300 + Math.random() * 1000;
-      const length = 0.35 + Math.random() * 0.35;
-      this.tone(f, at, length * 0.4, 0.03 * k, 'sine', { attack: 0.04, to: f * 1.22 }, amb.bus);
-      this.tone(f * 1.22, at + length * 0.4, length * 0.6, 0.03 * k, 'sine', { attack: 0.01, to: f * 0.95 }, amb.bus);
-    }
-    this.applause(now + 0.6, seconds, APPLAUSE_GOAL * k);
-  }
-
-  /**
-   * A crowd shouting: a roar of noise in the band of voices that swells and holds, and on top many
-   * voices, each at its own pitch and a moment apart, through the vowel "o". `far` = a few
-   * supporters at the other end (duller).
-   */
-  private cheer(start: number, k: number, seconds: number, options: { voices: number; far: boolean }): void {
-    const ctx = this.context as AudioContext;
-    const amb = this.amb;
-    if (!amb || !this.noise) return;
-    const out = ctx.createGain();
-    out.gain.value = 1;
-    const tone = this.filter(ctx, 'lowpass', options.far ? 1300 : 3200, 0.5);
-    out.connect(tone).connect(amb.bus);
-    // The roar.
-    for (const [from, to, q, gain] of [
-      [520, 760, 0.6, 0.26],
-      [1350, 1700, 0.9, 0.1],
-    ] as const) {
-      const source = ctx.createBufferSource();
-      source.buffer = this.noise;
-      source.loop = true;
-      const band = ctx.createBiquadFilter();
-      band.type = 'bandpass';
-      band.Q.value = q;
-      band.frequency.setValueAtTime(from, start);
-      band.frequency.linearRampToValueAtTime(to, start + 0.6);
-      band.frequency.setTargetAtTime(from, start + seconds * 0.6, seconds * 0.2);
-      const envelope = ctx.createGain();
-      this.hold(envelope.gain, start, seconds, gain * k);
-      source.connect(band).connect(envelope).connect(out);
-      source.start(start, Math.random() * 0.5);
-      source.stop(start + seconds * 1.25);
-    }
-    // The voices: sawtooths through the formants of an "o" (500 and 900 Hz), men and women.
-    const voices = ctx.createGain();
-    voices.gain.value = 0.05 * k;
-    const f1 = this.filter(ctx, 'bandpass', 520, 3.5);
-    const f2 = this.filter(ctx, 'bandpass', 900, 4.5);
-    const f2Level = ctx.createGain();
-    f2Level.gain.value = 0.6;
-    voices.connect(f1).connect(out);
-    voices.connect(f2).connect(f2Level).connect(out);
-    for (let v = 0; v < options.voices; v++) {
-      const pitch = v % 3 === 2 ? 330 + Math.random() * 150 : 190 + Math.random() * 110;
-      const at = start + Math.random() * 0.35;
-      const length = seconds * (0.5 + 0.4 * Math.random());
-      const oscillator = ctx.createOscillator();
-      oscillator.type = 'sawtooth';
-      // Up into the shout, a little wobble, and down at the end.
-      const f = oscillator.frequency;
-      f.setValueAtTime(pitch * 0.82, at);
-      f.linearRampToValueAtTime(pitch, at + 0.25);
-      for (let t = at + 0.5; t < at + length - 0.3; t += 0.3 + Math.random() * 0.3) f.linearRampToValueAtTime(pitch * (0.97 + Math.random() * 0.06), t);
-      f.linearRampToValueAtTime(pitch * 0.8, at + length);
-      const envelope = ctx.createGain();
-      this.hold(envelope.gain, at, length, 0.4 + 0.6 * Math.random());
-      oscillator.connect(envelope).connect(voices);
-      oscillator.start(at);
-      oscillator.stop(at + length * 1.25);
-    }
-  }
-
-  /** An envelope that rises quickly, holds most of the time and fades out at the end. */
-  private hold(param: AudioParam, start: number, seconds: number, gain: number): void {
-    param.setValueAtTime(0.0001, start);
-    param.exponentialRampToValueAtTime(gain, start + Math.min(0.3, seconds * 0.15));
-    param.setTargetAtTime(gain * 0.75, start + seconds * 0.3, seconds * 0.25);
-    param.setTargetAtTime(0.0001, start + seconds * 0.7, seconds * 0.08);
-  }
-
-  private applause(start: number, duration: number, gain: number): void {
-    const ctx = this.context as AudioContext;
-    const amb = this.amb;
-    if (!amb) return;
-    this.applauseBuffer ??= this.makeApplause(ctx);
-    const source = ctx.createBufferSource();
-    source.buffer = this.applauseBuffer;
-    // The buffer loops seamlessly, so a round of applause can last as long as it needs.
-    source.loop = true;
-    source.playbackRate.value = 0.9 + Math.random() * 0.2;
-    const envelope = ctx.createGain();
-    envelope.gain.setValueAtTime(0.0001, start);
-    envelope.gain.exponentialRampToValueAtTime(gain, start + 0.15);
-    envelope.gain.setTargetAtTime(0.0001, start + duration * 0.55, duration * 0.18);
-    source.connect(this.filter(ctx, 'bandpass', 1700, 0.45)).connect(envelope).connect(amb.bus);
-    source.start(start, Math.random() * 3);
-    source.stop(start + duration * 1.25 + 0.3);
-  }
-
-  private makeNoise(ctx: AudioContext, seconds: number): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * seconds);
-    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) data[i] = Math.random() * 2 - 1;
-    return buffer;
-  }
-
-  /**
-   * A stand clapping: about a thousand claps spread evenly over four seconds that loop without a
-   * seam (a clap that runs past the end carries on at the start). Each clap is a burst of noise
-   * through its own resonance, so they do not all sound alike, and a few near ones are louder.
-   */
-  private makeApplause(ctx: AudioContext): AudioBuffer {
-    const rate = ctx.sampleRate;
-    const seconds = 4;
-    const length = Math.floor(rate * seconds);
-    const buffer = ctx.createBuffer(1, length, rate);
-    const data = buffer.getChannelData(0);
-    for (let c = 0; c < 1000; c++) {
-      const start = Math.floor(Math.random() * length);
-      const amplitude = 0.2 + 0.8 * Math.pow(Math.random(), 3);
-      const size = Math.floor((0.01 + 0.018 * Math.random()) * rate);
-      const fade = Math.exp(-1 / (size * 0.22));
-      // Two-pole resonator between 700 and 2600 Hz: the hollow of the hands.
-      const w = (2 * Math.PI * (700 + 1900 * Math.random())) / rate;
-      const r = 0.9;
-      const b1 = 2 * r * Math.cos(w);
-      const b2 = -r * r;
-      let y1 = 0;
-      let y2 = 0;
-      let level = 1;
-      for (let i = 0; i < size; i++) {
-        const x = (Math.random() * 2 - 1) * level;
-        level *= fade;
-        const y = x + b1 * y1 + b2 * y2;
-        y2 = y1;
-        y1 = y;
-        const j = (start + i) % length;
-        data[j] = (data[j] ?? 0) + y * amplitude * 0.15;
-      }
-    }
-    // Take the thump out (one-pole high-pass) and normalise.
-    let previousIn = 0;
-    let previousOut = 0;
-    let peak = 0;
-    for (let i = 0; i < length; i++) {
-      const x = data[i] ?? 0;
-      const y = 0.96 * (previousOut + x - previousIn);
-      previousIn = x;
-      previousOut = y;
-      data[i] = y;
-      peak = Math.max(peak, Math.abs(y));
-    }
-    if (peak > 0) for (let i = 0; i < length; i++) data[i] = (data[i] ?? 0) / peak;
-    return buffer;
-  }
-
-  private loopSource(ctx: AudioContext, buffer: AudioBuffer, rate = 1): AudioBufferSourceNode {
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-    source.playbackRate.value = rate;
-    return source;
+  /** The stand gives way for a moment: a call of the referee is heard over any roar. */
+  private giveWay(now: number, seconds: number): void {
+    const out = this.amb?.crowd?.out.gain;
+    if (!out) return;
+    out.cancelScheduledValues(now);
+    out.setTargetAtTime(0.55, now, 0.03);
+    out.setTargetAtTime(1, now + seconds, 0.25);
   }
 
   private filter(ctx: AudioContext, type: BiquadFilterType, frequency: number, q: number): BiquadFilterNode {
@@ -525,53 +584,62 @@ export class Sfx {
     return biquad;
   }
 
-  /** `intensity` 0–1 scales loudness (and pitch, for some sounds); `delay` in seconds. */
-  play(name: SoundName, intensity = 1, delay = 0): void {
+  /** `intensity` 0–1 scales loudness (and what kind of splash or throw); `delay` in seconds; `pan` −1 left … 1 right. */
+  play(name: SoundName, intensity = 1, delay = 0, pan = 0): void {
     const ctx = this.context;
-    const out = this.master;
-    if (!this.enabled || !ctx || !out || ctx.state !== 'running') return;
+    if (!this.enabled || !ctx || !this.master || ctx.state !== 'running') return;
     const now = ctx.currentTime + Math.max(0, delay);
     const level = Math.min(1, Math.max(0.1, intensity));
     try {
       switch (name) {
         case 'whistle':
-          // Pea whistle: two close high tones with a fast warble.
-          for (const frequency of [2350, 2520]) this.tone(frequency, now, 0.42, 0.16, 'square', { tremolo: 34, attack: 0.01 });
+          this.clip('pito', now, MIX.whistle, { pan: pan * 0.5, rate: this.whistlePitch * between(0.985, 1.015), hall: 0.3 });
+          this.giveWay(now, 0.35);
+          break;
+        case 'whistleMore':
+          // "Pi, pi, piii": somebody has to get out of the water.
+          for (const at of [0, 0.23]) this.clip('pitoCorto', now + at, MIX.whistle, { pan: pan * 0.5, rate: this.whistlePitch, hall: 0.3 });
+          this.clip('pito', now + 0.46, MIX.whistle, { pan: pan * 0.5, rate: this.whistlePitch * 1.01, hall: 0.3 });
+          this.giveWay(now, 0.9);
           break;
         case 'goalWhistle':
-          // The referee gives the goal: the same whistle, one long blast held to the end.
-          for (const frequency of [2350, 2520]) this.tone(frequency, now, 0.8, GOAL_WHISTLE, 'square', { tremolo: 34, attack: 0.02, hold: true });
+          // The referee gives the goal: one long blast.
+          this.clip('pitoLargo', now, MIX.whistle * 0.8, { rate: this.whistlePitch, hall: 0.3 });
           break;
         case 'throw':
-          this.burst(now, 0.14, 0.22 * level, { type: 'bandpass', from: 900, to: 2600, q: 1.2 });
+          if (level < 0.5) {
+            this.clip(this.take('touch', 'toque1', 'toque2'), now, 0.16 * (0.6 + level), { pan, rate: between(0.95, 1.1), hall: 0.08 });
+            this.clip('tiro', now, 0.05, { pan, rate: between(1.05, 1.2) });
+          } else this.clip('tiro', now, 0.36 * level, { pan, rate: 0.85 + 0.25 * level, hall: 0.12 });
+          break;
+        case 'catch':
+          this.clip(this.take('touch', 'toque1', 'toque2'), now, 0.2, { pan, rate: between(0.85, 0.98), hall: 0.08 });
+          this.stroke(now + 0.02, 0.06, pan);
           break;
         case 'splash':
-          this.burst(now, 0.38, 0.4 * level, { type: 'lowpass', from: 4200, to: 500, q: 0.6 });
-          this.burst(now + 0.03, 0.25, 0.18 * level, { type: 'highpass', from: 3000, to: 6000, q: 0.5 });
+          if (level < 0.28) this.stroke(now, MIX.splash * level, pan);
+          else if (level < 0.55) this.clip(this.take('splash', 'chapoteo1', 'chapoteo2', 'chapoteo3'), now, MIX.splash * level, { pan, rate: between(0.92, 1.12), hall: 0.12 });
+          else this.clip(this.take('dive', 'chapuzon1', 'chapuzon2'), now, MIX.splash * level, { pan, rate: between(0.92, 1.12), hall: 0.18 });
           break;
         case 'post':
-          // Metal tube: inharmonic partials that ring out.
-          for (const [frequency, gain] of [[540, 0.3], [1240, 0.22], [2010, 0.14], [3120, 0.08]] as const) {
-            this.tone(frequency, now, 0.7, gain, 'sine', { attack: 0.002 });
-          }
-          this.burst(now, 0.05, 0.3, { type: 'highpass', from: 2000, to: 2000, q: 0.7 });
+          this.clip('palo', now, 0.62, { pan, rate: between(0.96, 1.05), hall: 0.28 });
           break;
         case 'net':
-          this.burst(now, 0.3, 0.3 * level, { type: 'bandpass', from: 2600, to: 700, q: 0.8 });
+          this.clip('red', now, MIX.ball, { pan, rate: between(0.95, 1.06), hall: 0.12 });
+          this.clip(this.take('splash', 'chapoteo1', 'chapoteo2', 'chapoteo3'), now + 0.12, 0.1, { pan });
           break;
         case 'save':
-          this.burst(now, 0.1, 0.45, { type: 'lowpass', from: 1400, to: 300, q: 1 });
-          this.tone(150, now, 0.12, 0.3, 'sine', { attack: 0.002, to: 70 });
+          this.clip(this.take('save', 'parada1', 'parada2'), now, MIX.ball * 1.1, { pan, rate: between(0.94, 1.08), hall: 0.16 });
           break;
         case 'cheer':
-          this.burst(now, 1.5, 0.3, { type: 'bandpass', from: 900, to: 1500, q: 0.5, swell: 0.25 });
-          this.burst(now, 1.3, 0.14, { type: 'bandpass', from: 2400, to: 2000, q: 0.8, swell: 0.3 });
+          this.clip(this.take('goal', 'gol2', 'gol3'), now, 0.26, { seconds: 2.8, fadeOut: 1.6, hall: 0.12 });
           break;
         case 'groan':
-          this.burst(now, 0.9, 0.2, { type: 'bandpass', from: 700, to: 320, q: 0.7, swell: 0.15 });
+          this.clip('lamento', now, 0.22 * level, { hall: 0.12 });
           break;
         case 'horn':
-          for (const frequency of [196, 247, 294]) this.tone(frequency, now, 1.1, 0.14, 'sawtooth', { attack: 0.03 });
+          this.clip('bocina', now, 0.42 * level, { hall: 0.4 });
+          this.giveWay(now, 1.1);
           break;
         case 'click':
           this.tone(880, now, 0.05, 0.12, 'triangle', { attack: 0.002 });
@@ -685,7 +753,7 @@ export class Sfx {
       lfo.start(start);
       lfo.stop(start + duration);
     }
-    envelope.connect(destination ?? (this.master as GainNode));
+    envelope.connect(destination ?? (this.synth as GainNode));
     oscillator.start(start);
     oscillator.stop(start + duration + 0.02);
   }
@@ -713,7 +781,7 @@ export class Sfx {
     envelope.gain.exponentialRampToValueAtTime(0.0001, start + duration);
     source.connect(biquad);
     biquad.connect(envelope);
-    envelope.connect(destination ?? (this.master as GainNode));
+    envelope.connect(destination ?? (this.synth as GainNode));
     source.start(start, Math.random() * 0.5);
     source.stop(start + duration + 0.02);
   }

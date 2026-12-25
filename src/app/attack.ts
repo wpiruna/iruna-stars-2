@@ -264,7 +264,7 @@ export class AttackSession implements Session {
         sfx.play('throw', 0.35);
         break;
       case 'catch':
-        sfx.play('splash', 0.15);
+        sfx.play('catch');
         break;
       case 'noReceiver':
       case 'noDrive':
@@ -285,7 +285,7 @@ export class AttackSession implements Session {
         break;
       case 'release':
         this.lastShotKmh = Math.round(event.plan.speed * 3.6);
-        sfx.play('throw', event.plan.speed / 26);
+        sfx.play('throw', Math.max(0.5, event.plan.speed / 26));
         if (save.settings.vibration) vibrate(18);
         break;
       case 'bounce':

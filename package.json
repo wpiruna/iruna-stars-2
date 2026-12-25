@@ -18,6 +18,7 @@
     "build": "node --run datos && node --run typecheck && node --run build:web && node --run build:single && tsx tools/build/postbuild.ts",
     "preview": "vite preview",
     "sim": "tsx tools/sim/cli.ts",
+    "sonido": "node tools/sonido/banco.mjs && node tools/sonido/musica.mjs",
     "atletas": "node --experimental-websocket tools/atletas/hornear.mjs"
   },
   "dependencies": {

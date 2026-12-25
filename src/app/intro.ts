@@ -1,6 +1,6 @@
 /** The title-screen intro: built from the game data (photos, shield, logo, Emilio), and its sound. */
 import type { Renderer } from 'pixi.js';
-import { IntroMusic } from '../audio/music';
+import { LoopMusic } from '../audio/music';
 import type { Sfx } from '../audio/sfx';
 import { Rng } from '../core/rng';
 import { imageUrl, personPlaceholder, playerPlaceholder, shieldPlaceholder } from '../data/images';
@@ -65,7 +65,7 @@ export function createIntro(renderer: Renderer, data: GameData, save: SaveStore)
  * plays the intro follows the audio clock, so picture and music never drift apart.
  */
 export class IntroAudio {
-  private readonly music = new IntroMusic();
+  private readonly music = new LoopMusic('intro');
   private starting = false;
   private on = false;
   private last = 0;
