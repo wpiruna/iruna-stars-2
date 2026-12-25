@@ -114,6 +114,10 @@ export type MatchEvent =
   | { type: 'jumpedEarly'; by: Swimmer }
   /** The player tells the one on their centre how to play him. */
   | { type: 'stance'; by: Swimmer; stance: CentreStance }
+  /** The streak is full and he has held the shot to the end: here comes his special one (a moment before it leaves). */
+  | { type: 'special'; who: Swimmer }
+  /** Our streak has just filled up. */
+  | { type: 'streak' }
   /** A rival calls one of its plays. */
   | { type: 'play'; side: TeamSide; id: string; name: string }
   /** A defence has got ready for what the attack keeps doing. */

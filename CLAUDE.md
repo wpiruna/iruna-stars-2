@@ -7,8 +7,9 @@ Léelos antes de tocar jugabilidad.
 
 Se trabaja por fases (GDD-II §2). Cada fase termina jugable, publicada y con su lista de pruebas en
 `docs/PRUEBAS/En.md`. **No se empieza la fase siguiente sin el visto bueno de Julián.**
-Fase actual: **E5 (Copa de Euskal Herria)**, en curso, con equipos inventados: Julián está reuniendo escudos y nombres de los de verdad y
-luego se cambian en la hoja. E4 y E3 aprobadas el 25-12-2026 (y los rasgos de los 19 y de Emilio, puestos);
+Fase actual: **E6 (personalidad: celebraciones, tiro especial, vitrina y álbum)**, en curso, pedida por Julián el 25-12-2026 («que sean muy
+chulas»). La E5 (Copa) está publicada, con equipos inventados: Julián está reuniendo escudos y nombres de los de verdad y luego se cambian en
+la hoja. E4 y E3 aprobadas el 25-12-2026 (y los rasgos de los 19 y de Emilio, puestos);
 E2 y E1, el 24-12-2026 («va fluido y está bien»). E0 (las tres muestras)
 aprobada el 23-12-2026: Julián eligió el aspecto **cómic** y lee bien los números.
 
@@ -90,6 +91,7 @@ src/render/arena.ts     piscina, borde, vallas y grada por los cuatro lados en u
 src/render/deck.ts      la gente del borde: árbitro, Miriam, técnico rival, banquillos con Emilio al lado, y relojes; `DeckMind` decide (puro, con tests)
 src/render/anim.ts      qué gesto, dibujo y dirección toca a cada uno (puro, con tests); atlas.ts carga las láminas
 src/render/swimmer.ts   el muñeco (piel, barba, gorro, número, reflejo) y el balón; goals.ts porterías y redes (lines.ts)
+src/render/party.ts     celebraciones: escenas puras, quién está dónde y qué suena en cada instante (con tests)
 src/render/effects.ts   espuma, estelas, gotas y rótulos ¡PAM! ¡ZAS!; playview.ts lo junta y dibuja la información del agua
 src/render/duelsource.ts la tanda y el laboratorio como si fueran una jugada; backdrop.ts el partido de detrás de los menús
 src/render/intro/       portada: timeline.ts (tiempos, reparto, sonidos), scene.ts (la jugada, con muñecos de verdad y sus cámaras),
@@ -98,7 +100,9 @@ src/render/atlas/       GENERADO por `atletas`, versionado: 4 láminas, sus medi
 src/app/session.ts     interfaz común de lo que se juega; play.ts (tanda y laboratorio), attack.ts (entrenamiento),
                        match.ts (partido y laboratorios de contraataque; banquillo y Miriam), replay.ts (repetición),
                        squad.ts (convocatoria), tutorial.ts y lessons.ts (Aprende a jugar),
-                       cup.ts (la Copa como datos: sorteo, cuadro, cruces simulados, árbitros; pura) y report.ts (informe del rival; puro)
+                       cup.ts (la Copa como datos: sorteo, cuadro, cruces simulados, árbitros; pura) y report.ts (informe del rival; puro),
+                       matchlog.ts (quién hizo qué, mejor y momentos), records.ts (carreras, récords, rivalidades), epilogue.ts
+                       (cómo se cuenta) y special.ts (nombre del tiro especial); todo puro
 src/audio/sfx.ts       efectos sintetizados y ambiente; app/ambience.ts cuánto nadan; music.ts la música de la portada
 src/persist/  src/ui/ (Preact)  src/debug/
 ```
@@ -170,7 +174,7 @@ src/persist/  src/ui/ (Preact)  src/debug/
 - Portada (E2): la del I (logo, sprint, «LOS STARS», gol del goleador de turno y Emilio; misma música y mismos tiempos) jugada
   con los muñecos, las cámaras y el borde del II. Cada cromo cae encima de su muñeco. Detrás de los menús sigue el partido de la
   máquina contra sí misma.
-- Pesos: HTML único ≤ 8 MB, JavaScript comprimido ≤ 400 KB, dibujos ≤ 4 láminas de 2048 px y ≤ 2,4 MB (en la E1 eran 2 y
+- Pesos: HTML único ≤ 8 MB, JavaScript comprimido ≤ 400 KB, dibujos ≤ 4 láminas de 2048 px y ≤ 2,6 MB desde la E6 (942 dibujos; las cuatro láminas están llenas) (en la E1 eran 2 y
   1,5 MB; la tercera es la gente del borde y la cuarta, Miriam y los gestos del boya).
 - **Miriam es la entrenadora** (Julián, 24-12-2026): piel clara, pelo oscuro con coleta, camiseta azul del equipo y shorts negros. Tiene
   cuerpo propio (`cuerpo-mujer` del mismo paquete CC0; la coleta la hace `rig.js`) y sus dibujos `entrenadora-*`. Sustituye a Emilio en
@@ -381,3 +385,18 @@ Siguen vigentes salvo lo que diga el apartado anterior. «F1…F7» son las fase
   Los textos usan `{TIRO}`, `{HAB}` y `{pad}`, que se cambian por el botón o la palabra del mando en uso. La lección se
   guarda como superada (`save.tutorial`) aunque se salte algún reto, pero no si se saltan todos. Ajustes en
   `tuning.json` → `tutorial`. `?pantalla=aprender` abre la lista y `?pantalla=leccion&leccion=<id>` una lección.
+
+## La personalidad (E6)
+
+- `src/render/party.ts`: cada celebración es una escena pura (quién está dónde, con qué dibujo, y qué suena o se dice en cada instante);
+  `PlayView.startParty` la pinta con el partido parado y `MatchSession.beginParty/endParty` la mete entre el gol y la repetición. Siempre
+  delante de nuestro banquillo (`DeckView.join`), venga de donde venga el goleador. Dibujos en `tools/atletas/fiesta.js`, solo de frente.
+- Añadir una: gesto en `fiesta.js`, `Antic` y `FRAMES` en `anim.ts`, `PARTIES`/`PARTY`/`star()`/`step()` en `party.ts`, el valor en `CELEBRATIONS`
+  (`schema.ts`), su traducción en `model.ts` y cómo se escribe en la hoja (`convertir.ts`). Un test recorre todas.
+- Racha y tiro especial: `Match.streak` y `stepStreak`, `tuning.json` → `partido.racha`; `plan.special` marca el tiro. Solo el equipo de la persona.
+  Medido apuntando a un palo desde 6 m: 55 % de gol; desde 10 m, 27 %.
+- `src/app/matchlog.ts` cuenta lo que hace cada uno a partir de los eventos (un test lo cuadra con el marcador en partidos reales) y saca el
+  mejor y los momentos; `records.ts` lo suma a la partida guardada; `epilogue.ts` tiene los textos; `ui/screens/Cabinet.tsx` lo enseña.
+- La escena de campeones es un `MatchSession` con `finale`: se ve con `?pantalla=campeones`. La vitrina, con `?pantalla=vitrina&pestana=album`.
+- En desarrollo, `__prueba.sesion.beginParty('axe', jugador)` pone cualquier celebración.
+- Las claves «_nota» de `data/*.json` no van al build (`dropNotes` en `vite.config.ts`): el JavaScript está cerca de su límite de 400 KB.

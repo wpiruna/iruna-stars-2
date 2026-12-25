@@ -23,7 +23,8 @@ export type Archetype = 'center' | 'defender' | 'shooter' | 'wing' | 'playmaker'
 export type Trait = 'missile' | 'magnet' | 'diesel' | 'dribbler' | 'enforcer' | 'brain' | 'wall' | 'kamikaze' | 'shaky';
 export type Style = 'balanced' | 'defensive' | 'fast' | 'shooters' | 'physical' | 'stars';
 export type SpecialShotType = 'power' | 'lob' | 'skip' | 'sweep';
-export type Celebration = 'fistUp' | 'splash' | 'pointBench' | 'hug' | 'silly';
+/** How he celebrates his goals (src/render/party.ts); «any» = a different one each time. */
+export type Celebration = import('../render/party').PartyKind | 'any';
 
 /** How he looks in the water. What is missing is left to the game (`looksOf`). */
 export interface Appearance {
@@ -165,11 +166,8 @@ const SHOT: Record<NonNullable<PlayerData['tiroEspecial']>['tipo'], SpecialShotT
   rosca: 'sweep',
 };
 const CELEBRATION: Record<NonNullable<PlayerData['celebracion']>, Celebration> = {
-  puno_arriba: 'fistUp',
-  salpicar: 'splash',
-  senalar_banquillo: 'pointBench',
-  abrazo: 'hug',
-  absurda: 'silly',
+  puno_arriba: 'fist', musculo: 'biceps', senalar_banquillo: 'bench', abrazo: 'hug', aizkolari: 'axe', trainera: 'trainera', tiburon: 'shark', sincronizada: 'synchro', selfi: 'selfie',
+  telefono: 'phone', siesta: 'sleep', txalaparta: 'txalaparta', salpicar: 'txalaparta', avion: 'plane', corazon: 'heart', silencio: 'hush', baile: 'dance', besos: 'kiss', absurda: 'any',
 };
 const BEARD = { no: 'none', tres_dias: 'stubble', si: 'full' } as const;
 const HAIR = { negra: 'black', castana: 'brown', rubia: 'blond', pelirroja: 'red', canosa: 'grey' } as const;

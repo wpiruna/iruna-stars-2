@@ -210,6 +210,8 @@ export interface MatchCharging extends Charging {
   first: boolean;
   /** Fakes made with this arm up. */
   fakes: number;
+  /** Seconds left before the special shot leaves; null = an ordinary one. */
+  special?: number;
 }
 
 /** A change from the bench: `out` leaves the water and `in` takes his place. */
@@ -388,6 +390,8 @@ export class Match {
   private cameFromDrive: Swimmer | null = null;
   /** There has been a shot in this attack. */
   private shotTaken = false;
+  /** 0–1: how well things are going for the player's team; full, the special shot is ready (E6). */
+  streak = 0;
   /** 0–1: how often the player who defends goes up to block. */
   private jumpy = 0;
   private readonly human: HumanDefence = {
@@ -1147,6 +1151,7 @@ export class Match {
     else this.stepBall(events);
     if (this.phase === 'transition' || this.phase === 'positional' || this.phase === 'swimOff') this.tickClocks(events);
     if (this.lab && !this.training) this.checkCounterEnd(events);
+    this.stepStreak(events);
     return events;
   }
 
@@ -2978,6 +2983,11 @@ export class Match {
     if (!c) return;
     const t = this.setup.shot;
     const goal = this.sides[c.shooter.team].attacks;
+    if (c.special !== undefined) {
+      c.special -= DT;
+      if (c.special <= 0) this.releaseShot(events);
+      return;
+    }
     const faking = c.time < 0;
     c.time += DT;
     if (faking && c.time >= 0) c.time = this.t.amago.recarga;
@@ -3004,13 +3014,60 @@ export class Match {
     // The centre turns to the post he is pointed at while there is still time.
     const turn = this.centre.turn;
     if (back && turn && turn.won === null && c.aim.side !== 0) turn.side = c.aim.side;
-    if (c.time >= t.segundosMaximoCargado) this.releaseShot(events);
+    if (c.time < t.segundosMaximoCargado) return;
+    if (this.streak < 1) {
+      this.releaseShot(events);
+      return;
+    }
+    // On a streak, holding it to the very end is the special one.
+    this.streak = 0;
+    c.special = DT * 3;
+    c.charge = 1;
+    events.push({ type: 'special', who: c.shooter });
+  }
+
+  /** What each thing adds to the streak of the player's team, or takes away. Matches only. */
+  private stepStreak(events: readonly MatchEvent[]): void {
+    const our = this.sides.find((s) => s.human)?.index;
+    if (our === undefined || this.lab) return;
+    const r = this.m.racha;
+    const before = this.streak;
+    let s = before;
+    for (const e of events) {
+      switch (e.type) {
+        case 'goal':
+          s += e.side === our ? r.gol : -r.encajar;
+          break;
+        case 'steal':
+        case 'intercept':
+          s += e.by.team === our ? r.robo : -r.perder;
+          break;
+        case 'block':
+          if (e.by.team === our) s += r.tapon;
+          break;
+        case 'outcome':
+          if (e.outcome.type === 'save' && this.possession !== our) s += r.parada;
+          break;
+        case 'foul':
+          if (e.sanction !== 'ordinary' && e.by.team !== our) s += r.exclusion;
+          break;
+        case 'fake':
+          if (e.who.team === our && (e.bitten || e.keeper)) s += r.amago;
+          break;
+        default:
+          break;
+      }
+    }
+    // Full, it waits for as long as it takes; until then it cools down little by little.
+    if (before < 1 && LIVE.includes(this.phase)) s -= r.enfria * DT;
+    this.streak = before >= 1 && s >= before ? 1 : clamp(s, 0, 1);
+    if (this.streak >= 1 && before < 1) (events as MatchEvent[]).push({ type: 'streak' });
   }
 
   /** The ball up too long under somebody's nose: he takes it out of the hand. */
   private armStolen(c: MatchCharging, events: MatchEvent[]): boolean {
     const a = this.t.amago;
-    if (c.arm < a.brazoSeguro) return false;
+    if (c.arm < a.brazoSeguro || (this.streak >= 1 && c.ai === null)) return false;
     const defender = this.defenderOf(c.shooter);
     if (!defender || this.time < defender.fooledUntil || dist(defender.pos, c.shooter.pos) > this.m.defensa.robo.distancia + 0.15) return false;
     if (!this.setup.rng.chance(a.roboPorSegundo * stealFactor(c.shooter, this.t) * DT)) return false;
@@ -3142,6 +3199,7 @@ export class Match {
     const goal = this.sides[team].attacks;
     const keeper = this.sides[(1 - team) as TeamSide].keeperBody;
     const shotTuning = this.setup.shot;
+    const special = c.special !== undefined;
     const quick = c.time < shotTuning.segundosTiroRapido && c.fakes === 0;
     let pressure = Math.max(this.shotPressure(shooter), shooter.contactPressure);
     if (this.inTime(this.selected) && this.selected && this.selected.team !== team && dist(this.selected.pos, shooter.pos) < this.t.defensa.bloqueo.distancia) pressure = Math.max(pressure, 0.95);
@@ -3151,6 +3209,7 @@ export class Match {
       const fooled = this.time < (this.defenderOf(shooter)?.fooledUntil ?? 0);
       pressure = quick ? lerp(b.rosca.perdida, b.rosca.ganada, (this.post + 1) / 2) : this.centre.turned || fooled ? b.ganada : b.perdida;
     }
+    if (special) pressure *= this.m.racha.especial.presion;
     const rng = this.setup.rng;
     // What kind of shot comes out of where he is, and what taking it first time adds.
     const first = quick && c.first;
@@ -3163,14 +3222,23 @@ export class Match {
       boost.spread *= f.dispersion;
       boost.surprise += lerp(f.sorpresa.min, f.sorpresa.max, this.caught.crossed);
     }
+    const kind = special ? shooter.player.specialShot?.type : undefined;
+    if (special) {
+      const e = this.m.racha.especial;
+      boost.speed *= e.velocidad;
+      boost.spread *= e.dispersion;
+      boost.surprise += e.sorpresa;
+    }
+    const mode = kind === 'lob' ? 'lob' : kind === 'skip' ? 'skip' : c.aim.mode;
     const plan = planShot(
-      { from: { x: this.ball.pos.x, y: this.ball.pos.y }, releaseHeight: this.ball.pos.z, charge: quick ? null : c.charge, side: c.aim.side, mode: c.aim.mode, pressure, style, first, boost },
+      { from: { x: this.ball.pos.x, y: this.ball.pos.y }, releaseHeight: this.ball.pos.z, charge: quick ? null : special ? shotTuning.zonaOptimaCentro : c.charge, side: c.aim.side, mode, pressure, style, first, boost },
       { ...shooterProfile(shooter.player), energy: shooter.energy },
       goal,
       keeper.u,
       rng,
       shotTuning,
     );
+    if (special) plan.special = true;
     this.stats[team].shots++;
     this.ball.holder = null;
     this.ball.lastTouch = shooter;
@@ -3225,6 +3293,7 @@ export class Match {
       if (this.inTime(d) && this.setup.defend?.sure) return d;
       let p = lerp(prob.min, prob.max, barFactor(d.player.stats.defense)) * d.armUp * (1 - along.distance / b.pasillo);
       if (plan.mode === 'skip') p *= b.factorBote;
+      if (plan.special) p *= this.m.racha.especial.bloqueo;
       if (this.manUpOf(this.sides[shooter.team]) > 0) p *= this.m.superioridad.bloqueo;
       if (this.setup.rng.chance(p)) return d;
     }

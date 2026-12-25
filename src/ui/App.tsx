@@ -2,6 +2,7 @@ import { DebugPanel, RotateOverlay, UpdateToast } from './components/Overlays';
 import { Ctx, type AppContext } from './context';
 import { AttackSetup } from './screens/AttackSetup';
 import { Cup, CupOver, CupPreview, CupWon } from './screens/Cup';
+import { Cabinet } from './screens/Cabinet';
 import { DataScreen } from './screens/DataScreen';
 import { Install } from './screens/Install';
 import { Menu } from './screens/Menu';
@@ -30,6 +31,7 @@ const SCREENS: Record<ScreenName, () => preact.JSX.Element | null> = {
   cupPreview: CupPreview,
   cupOver: CupOver,
   cupWon: CupWon,
+  cabinet: Cabinet,
   play: Play,
   shootoutResult: ShootoutResult,
   matchResult: MatchResult,

@@ -93,6 +93,9 @@ export function Menu() {
             {passed === 0 && <span class="btn__badge">¿Nuevo? Empieza aquí</span>}
           </button>
           <h2 class="heading">Extras</h2>
+          <button class="btn btn--cabinet" onClick={() => go('cabinet')}>
+            Vitrina y álbum
+          </button>
           <button class="btn" onClick={actions.startLab}>
             Laboratorio de tiro
           </button>
@@ -109,7 +112,7 @@ export function Menu() {
       </div>
 
       <footer class="menu__footer" onClick={onBuildTap}>
-        Fase E5 · Copa de Euskal Herria · versión {__BUILD_ID__}
+        Fase E6 · Celebraciones, vitrina y álbum · versión {__BUILD_ID__}
       </footer>
     </section>
   );

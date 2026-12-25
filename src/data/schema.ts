@@ -21,7 +21,11 @@ export const KEEPER_TRAITS = ['muro', 'kamikaze', 'inseguro'] as const;
 export const TRAITS = [...FIELD_TRAITS, ...KEEPER_TRAITS] as const;
 export const STYLES = ['equilibrado', 'defensivo', 'rapido', 'lanzadores', 'fisico', 'estrellas'] as const;
 export const SPECIAL_SHOT_TYPES = ['potencia', 'vaselina', 'bote', 'rosca'] as const;
-export const CELEBRATIONS = ['puno_arriba', 'salpicar', 'senalar_banquillo', 'abrazo', 'absurda'] as const;
+/** «absurda» is a different one each time; «salpicar» (from the first sheet) is the txalaparta. */
+export const CELEBRATIONS = [
+  'puno_arriba', 'musculo', 'senalar_banquillo', 'abrazo', 'aizkolari', 'trainera', 'tiburon', 'sincronizada', 'selfi', 'telefono', 'siesta', 'txalaparta', 'avion', 'corazon', 'silencio', 'baile',
+  'besos', 'salpicar', 'absurda',
+] as const;
 export const ORIGINS = ['real', 'provisional', 'generado'] as const;
 /** How a player looks in the water (II): five columns of the sheet, all of them optional. */
 export const BEARDS = ['no', 'tres_dias', 'si'] as const;

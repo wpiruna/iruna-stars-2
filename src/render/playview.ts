@@ -16,12 +16,13 @@ import type { Field, Goal } from '../sim/field';
 import type { DuelView } from '../sim/match/centre';
 import type { DefenceView, MatchEvent } from '../sim/match/types';
 import { optimalZone, type ShotTuning } from '../sim/shooting/model';
-import { Animator, REACH_TIME, type AnimInput } from './anim';
+import { Animator, REACH_TIME, type AnimInput, type Drawing } from './anim';
 import { ArenaView } from './arena';
 import { Camera, LIFT, SIN, type Projected } from './camera';
-import { DeckView, type DeckCast } from './deck';
+import { DeckView, PersonView, type DeckCast } from './deck';
 import { effectTextures, layFlat, WaterEffects } from './effects';
 import { GoalsView } from './goals';
+import type { Cue, Party, Pose } from './party';
 import type { QualityProfile } from './quality';
 import { BallView, looksOf, NUMBER_FONT, SwimmerView } from './swimmer';
 
@@ -52,6 +53,8 @@ interface Label {
   until: number;
   /** Removed when the swimmer's drive ends instead of on a timer. */
   sticky: boolean;
+  /** Pixels per second it goes up, and how it sways (hearts, notes, Zs). */
+  rise: number;
 }
 
 /** Everything the view keeps about one swimmer. */
@@ -89,6 +92,8 @@ export interface ViewSource {
   readonly centreDuel?: DuelView | null;
   /** What there is to see when we defend: the ball shown, who has gone to help, who is alone. */
   readonly defence?: DefenceView;
+  /** 0–1: with it full, holding the shot to the end is the special one. */
+  readonly streak?: number;
   /** The goal a team attacks. */
   goalOf(team: TeamSide): Goal;
 }
@@ -156,6 +161,15 @@ export class PlayView {
   private shooting: TeamSide = 0;
   private cheerTeam: TeamSide | null = null;
   private replaying = false;
+  /** The celebration being played, and who is in it (the star first). */
+  private party: { show: Party; cast: Swimmer[]; victim: Swimmer | null; cue(cue: Cue): void } | null = null;
+  private miriam: PersonView | null = null;
+  private readonly bubble = new Container();
+  private readonly bubbleBack = new Graphics();
+  private readonly bubbleText: Text;
+  private bubbleWidth = 0;
+  private bubbleOver: { x: number; y: number; z: number } | null = null;
+  private readonly partyDrawing: Drawing = { move: 'float', frame: 0, dir: 0, mirror: false };
   private lastTeam: TeamSide = 0;
   private badgeNumber = -1;
   private badgeColor = -1;
@@ -197,6 +211,10 @@ export class PlayView {
     this.tagText = new Text({ text: '', style: { fontFamily: 'Barlow Condensed', fontWeight: '600', fontSize: 40, fill: 0xffffff } });
     this.tagText.anchor.set(0.5);
     this.tag.addChild(this.tagBack, this.tagText);
+    this.bubbleText = new Text({ text: '', style: { fontFamily: 'Barlow Condensed', fontWeight: '700', fontSize: 40, fill: INK } });
+    this.bubbleText.anchor.set(0.5);
+    this.bubble.addChild(this.bubbleBack, this.bubbleText);
+    this.bubble.visible = false;
     this.actorLayer.sortableChildren = true;
 
     for (const s of drill.all) {
@@ -210,9 +228,9 @@ export class PlayView {
       this.floorLayer.addChild(actor.shade, actor.ring);
       this.actorLayer.addChild(actor.view.view);
     }
-    this.actorLayer.addChild(...this.ball.trail, this.ball.ball);
+    this.actorLayer.addChild(...this.ball.trail, this.ball.flame, this.ball.ball);
     this.marks.addChild(this.aura, this.selectRing, this.ground);
-    this.overlay.addChild(this.ways, this.lines, this.bounceMark, this.aim, this.badge, this.bar, this.tag, this.energy);
+    this.overlay.addChild(this.ways, this.lines, this.bounceMark, this.aim, this.badge, this.bar, this.tag, this.energy, this.bubble);
     this.view.addChild(
       this.arena.view,
       ...(this.deck ? [this.deck.view] : []),
@@ -246,9 +264,9 @@ export class PlayView {
   }
 
   /** A short arcade caption in the water. */
-  private label(text: string, color: number, swimmer: Swimmer | null, at: { x: number; y: number }, seconds: number, sticky = false): void {
+  private label(text: string, color: number, swimmer: Swimmer | null, at: { x: number; y: number }, seconds: number, sticky = false, rise = 0): void {
     // One word at a time over the same place: the new one takes over.
-    let label = this.labels.find((l) => (swimmer !== null ? l.swimmer === swimmer : l.swimmer === null && Math.hypot(l.x - at.x, l.y - at.y) < 0.9));
+    let label = rise > 0 ? undefined : this.labels.find((l) => (swimmer !== null ? l.swimmer === swimmer : l.swimmer === null && Math.hypot(l.x - at.x, l.y - at.y) < 0.9));
     if (!label) {
       const t = new Text({
         text,
@@ -256,7 +274,7 @@ export class PlayView {
       });
       t.anchor.set(0.5, 1);
       this.overlay.addChild(t);
-      label = { text: t, swimmer, x: at.x, y: at.y, until: 0, sticky };
+      label = { text: t, swimmer, x: at.x, y: at.y, until: 0, sticky, rise };
       this.labels.push(label);
     }
     label.text.text = text;
@@ -265,12 +283,21 @@ export class PlayView {
     label.y = at.y;
     label.until = this.time + seconds;
     label.sticky = sticky;
-    label.text.scale.set(1.6);
+    label.text.scale.set(rise > 0 ? 1.5 : this.party ? 2.6 : 1.6);
   }
 
   /** A caption in the water at a pool point (the referee's reasons, ¡PASA!, the rotation…). */
   caption(text: string, color: number, at: { x: number; y: number }, seconds: number): void {
     this.label(text, color, null, { x: at.x, y: at.y }, seconds);
+  }
+
+  /** Somebody on our bench says something, if the camera has them in sight (x: more or less who). */
+  benchSays(text: string, x: number): boolean {
+    if (this.party || this.replaying || !this.camera.fromStand) return false;
+    const at = this.camera.projectX(x, -2.6);
+    if (at < 300 || at > this.camera.width - 200) return false;
+    this.label(`«${text}»`, 0xffffff, null, { x, y: -2.6 }, 2.2);
+    return true;
   }
 
   /** A caption that follows a swimmer until it is removed (the seconds of an exclusion). */
@@ -312,6 +339,88 @@ export class PlayView {
     this.overlay.visible = !on;
     this.ball.clearTrail();
     for (const actor of this.actors.values()) actor.anim.reset();
+  }
+
+  /** Plays a celebration over the match, which waits meanwhile. `cue`: noises and flashes, for whoever has them. */
+  startParty(show: Party, cast: Swimmer[], victim: Swimmer | null, cue: (cue: Cue) => void): void {
+    this.party = { show, cast, victim, cue };
+    this.water.clear();
+    this.marks.visible = false;
+    this.lines.clear();
+    for (const l of this.labels) l.text.destroy();
+    this.labels.length = 0;
+    this.deck?.join(show.x - 3.6, show.seconds);
+    if (this.deck) this.deck.benchAway = show.everybody;
+    if (show.coach && this.deck) {
+      this.deck.coachAway = true;
+      this.miriam ??= new PersonView(this.renderer);
+      this.miriam.dress(this.deck.coachDress());
+      this.actorLayer.addChild(this.miriam.view);
+    }
+  }
+
+  endParty(): void {
+    if (!this.party) return;
+    this.party = null;
+    this.bubble.visible = false;
+    this.bubbleOver = null;
+    this.marks.visible = !this.replaying;
+    if (this.miriam) this.miriam.view.visible = false;
+    if (this.deck) this.deck.coachAway = this.deck.benchAway = false;
+    for (const l of this.labels) l.text.destroy();
+    this.labels.length = 0;
+    this.water.clear();
+    for (const actor of this.actors.values()) actor.anim.reset();
+  }
+
+  private stepParty(dt: number): void {
+    const p = this.party;
+    if (!p) return;
+    for (const c of p.show.step(dt)) {
+      switch (c.type) {
+        case 'splash':
+          this.water.splash(c.x, c.y, c.strength);
+          break;
+        case 'wake':
+          this.water.wake(c.x, c.y, 1.6);
+          break;
+        case 'float':
+          this.label(c.text, c.color, null, { x: c.x, y: c.y }, 1.5, false, 90);
+          break;
+        case 'word':
+          this.label(c.text, c.color, null, { x: c.x, y: c.y }, 0.75);
+          break;
+        case 'say':
+          this.say(c.text);
+          break;
+        case 'shake':
+          this.camera.shake(c.amount);
+          break;
+        default:
+          p.cue(c);
+      }
+    }
+  }
+
+  /** The bubble of whoever is celebrating. */
+  private say(text: string): void {
+    this.bubbleText.text = text;
+    const w = this.bubbleText.width + 56;
+    this.bubbleBack
+      .clear()
+      .poly([-w / 2 + 28, 22, -w / 2 + 66, 26, -w / 2 - 4, 74])
+      .fill(0xffffff)
+      .stroke({ color: INK, width: 7, join: 'round' })
+      .roundRect(-w / 2, -38, w, 72, 26)
+      .fill(0xffffff)
+      .stroke({ color: INK, width: 7 })
+      .poly([-w / 2 + 32, 20, -w / 2 + 61, 24, -w / 2 + 6, 65])
+      .fill(0xffffff);
+    this.bubbleWidth = w;
+    this.bubble.visible = true;
+    this.bubble.scale.set(1.25);
+    // Over the words that float around.
+    this.overlay.addChild(this.bubble);
   }
 
   /** Snaps the camera to its framing (after a cut: restart, new period…). */
@@ -410,7 +519,13 @@ export class PlayView {
         this.actors.get(who)?.anim.release(style === 'sweep' || style === 'backhand' ? style : style === 'wrist' ? 'pass' : 'shoot');
         this.shooting = who.team;
         const name = plan.first ? '¡DE PRIMERAS!' : style === 'plain' ? null : SHOT_NAME[style];
-        if (name) this.label(name, 0xffd23f, null, { x: who.pos.x, y: who.pos.y - 0.3 }, 1);
+        this.ball.onFire = plan.special === true;
+        if (plan.special) {
+          this.effects.hitStop(7);
+          this.camera.shake(12);
+          this.water.splash(who.pos.x, who.pos.y, 1);
+        }
+        if (name && !plan.special) this.label(name, 0xffd23f, null, { x: who.pos.x, y: who.pos.y - 0.3 }, 1);
         if (plan.speed > 18) {
           this.effects.hitStop(plan.speed > 22 ? 5 : 3);
           this.camera.zoomPunch(0.03);
@@ -447,6 +562,7 @@ export class PlayView {
         break;
       }
       case 'outcome':
+        this.ball.onFire = false;
         if (event.outcome.type === 'goal') {
           this.effects.slowMotion(0.3, 0.45);
           this.camera.zoomPunch(0.05);
@@ -504,6 +620,7 @@ export class PlayView {
     this.cheer = Math.sign(this.cheer) * Math.max(0, Math.abs(this.cheer) - dt * 0.16);
     this.frame(false);
     camera.update(dt);
+    this.stepParty(dt);
     this.arena.update(camera, this.time, this.cheer, profile.caustics);
     this.goals.render(camera, dt, this.time);
     this.deck?.render(camera, dt);
@@ -555,7 +672,9 @@ export class PlayView {
     this.ball.place(this.ballAt.x, this.ballAt.y, ballK, speed, dt);
     this.ball.ball.zIndex = carried ? carriedZ : camera.nearOf(bx, by) * 100;
     for (const ghost of this.ball.trail) ghost.zIndex = this.ball.ball.zIndex - 1;
-    this.ballShade.visible = !carried;
+    this.ball.flame.zIndex = this.ball.ball.zIndex - 1;
+    this.ball.ball.visible = this.party === null;
+    this.ballShade.visible = !carried && this.party === null;
     if (!carried) {
       layFlat(this.ballShade, camera, bx, by, 0.26 + 0.07 * bz);
       this.ballShade.alpha = 0.6 / (1 + bz);
@@ -563,13 +682,47 @@ export class PlayView {
 
     // --- In-water HUD ------------------------------------------------------------------------
     const scale = camera.actorScale;
-    this.drawRings(alpha, scale);
-    this.drawDuel(alpha, scale);
-    this.drawDefence(alpha, scale);
-    this.drawLines(alpha, scale);
-    this.drawCharge(alpha, scale);
+    if (this.party) this.drawParty(this.party.show, dt, scale);
+    else {
+      this.drawRings(alpha, scale);
+      this.drawDuel(alpha, scale);
+      this.drawDefence(alpha, scale);
+      this.drawLines(alpha, scale);
+      this.drawCharge(alpha, scale);
+    }
     this.drawLabels(alpha);
     this.water.render(camera, dt);
+  }
+
+  /** What is not a swimmer in a celebration: the bubble, and Miriam by air. */
+  private drawParty(show: Party, dt: number, scale: number): void {
+    const { camera } = this;
+    this.aura.visible = this.tag.visible = this.selectRing.visible = this.bar.visible = this.aim.visible = this.bounceMark.visible = this.badge.visible = false;
+    this.ground.clear();
+    this.ways.clear();
+    this.energy.clear();
+    this.lines.clear();
+    const { coach } = show;
+    if (this.miriam) {
+      if (coach) {
+        const flying = coach.move === 'vuela';
+        this.miriam.fly(camera, coach.x, coach.y, coach.z, `entrenadora-${coach.move}`, coach.frame, flying ? 2 : 0, coach.y < 0 ? 0.98 : flying ? 1.25 : 1.45, flying ? Math.sin(show.time * 5) * 0.35 : 0);
+        this.miriam.view.zIndex = camera.nearOf(coach.x, coach.y) * 100;
+        if (coach.move === 'mojada') this.bubbleOver = { x: coach.x, y: coach.y, z: 1.35 };
+      } else this.miriam.view.visible = false;
+    }
+    if (!this.bubble.visible) return;
+    if (this.bubbleOver) {
+      // Beside his head, on the side where there is room: over it, it would hide what he does with his hands.
+      const { x, y, z } = this.bubbleOver;
+      const size = 0.82 * scale;
+      this.bubble.scale.set(Math.max(size, this.bubble.scale.x - dt * 2.4));
+      const half = (this.bubbleWidth / 2) * size;
+      const right = camera.project(x, y, 0).x + half * 2 + 60 < camera.width - 14;
+      const p = camera.project(x + (right ? 0.34 : -0.34), y, z * LIFT);
+      this.bubbleBack.scale.x = right ? 1 : -1;
+      this.bubble.position.set(clamp(p.x + (right ? half : -half), half + 14, Math.max(half + 14, camera.width - half - 14)), Math.max(64 * scale, p.y - 70 * size));
+    }
   }
 
   /** Seconds until the pass in the air gets to its receiver (from where the ball is: replays too). */
@@ -585,6 +738,11 @@ export class PlayView {
     const { camera, drill } = this;
     const x = lerp(s.prev.x, s.pos.x, alpha);
     const y = lerp(s.prev.y, s.pos.y, alpha);
+    // A celebration: whoever is in it does what the scene says, and the rest fade into the water.
+    if (this.party) {
+      this.poseInParty(this.party, s, actor, dt, x, y);
+      return false;
+    }
     // Substitutes on the bench and players gone for good are not in the water.
     const here = s.away !== true;
     actor.ring.visible = actor.shade.visible = here;
@@ -595,6 +753,7 @@ export class PlayView {
       return false;
     }
     actor.out = s.excluded === true;
+    actor.view.sunk.alpha = actor.ring.alpha = 1;
     const input = this.input;
     input.yaw = camera.yaw;
     const holding = drill.ball.holder === s;
@@ -667,6 +826,40 @@ export class PlayView {
       actor.nextWake = 0.17 + this.rng.next() * 0.08;
     }
     return holding && picture?.ball !== null && picture !== null;
+  }
+
+  private poseInParty(party: NonNullable<PlayView['party']>, s: Swimmer, actor: Actor, dt: number, x: number, y: number): void {
+    const { camera } = this;
+    const { show, cast, victim } = party;
+    const i = cast.indexOf(s);
+    const pose: Pose | null = i >= 0 ? show.poseOf(i) : s === victim ? show.victim : null;
+    // The others are left alone where they are, hardly seen.
+    const here = pose !== null || (s.away !== true && !s.keeper);
+    actor.alpha += ((pose ? 1 : 0) - actor.alpha) * (1 - Math.exp(-dt * 7));
+    const seen = here && actor.alpha > 0.03;
+    actor.ring.visible = actor.shade.visible = seen;
+    actor.view.view.visible = actor.view.sunk.visible = seen;
+    if (!seen) return;
+    const d = this.partyDrawing;
+    d.move = pose?.move ?? 'float';
+    d.frame = pose?.frame ?? 0;
+    d.dir = pose?.dir ?? 0;
+    d.mirror = pose?.mirror ?? false;
+    const at = pose ?? { x, y, z: 0 };
+    const p = camera.project(at.x, at.y, 0);
+    const lift = p.y - camera.project(at.x, at.y, at.z * LIFT, this.spot).y;
+    actor.view.pose(d, p.x, p.y - lift, p.k, this.time + actor.phase * 7);
+    const { view, sunk } = actor.view;
+    view.zIndex = camera.nearOf(at.x, at.y) * 100;
+    view.alpha = actor.alpha;
+    sunk.alpha = pose && at.z > 0.12 ? 0 : actor.alpha;
+    layFlat(actor.shade, camera, at.x, at.y + 0.05, 0.62);
+    layFlat(actor.ring, camera, at.x, at.y + 0.03, 0.62);
+    actor.ring.alpha = at.z > 0.5 ? 0 : actor.alpha;
+    if (i === 0 && show.kind !== 'coach') {
+      const low = d.move === 'fin' || d.move === 'legs';
+      this.bubbleOver = { x: at.x, y: at.y, z: (low ? 1.55 : 1.3) + at.z };
+    }
   }
 
   private drawRings(alpha: number, scale: number): void {
@@ -900,7 +1093,8 @@ export class PlayView {
     const y = at.y + 0.25 * at.k - barHeight;
     const fill = c.charge;
     const inZone = fill >= zone.start && fill <= zone.end;
-    const color = fill < zone.start ? 0x7fd3ff : inZone ? 0x62e08f : 0xe23b46;
+    const hot = mine && ((drill.streak ?? 0) >= 1 || fill >= 1);
+    const color = fill < zone.start ? 0x7fd3ff : inZone ? 0x62e08f : hot && (drill.streak ?? 0) >= 1 ? 0xff7a1a : 0xe23b46;
     this.bar
       .clear()
       .roundRect(x - 5, y - 5, barWidth + 10, barHeight + 10, 9)
@@ -912,6 +1106,11 @@ export class PlayView {
       .rect(x - 6, y + barHeight * (1 - zone.end) - 1.5, barWidth + 12, 3)
       .rect(x - 6, y + barHeight * (1 - zone.start) - 1.5, barWidth + 12, 3)
       .fill(0xffffff);
+    // On a streak the end of the bar is on fire: hold it that far and the special one comes out.
+    if (mine && (drill.streak ?? 0) >= 1) {
+      const lick = 0.5 + 0.5 * Math.sin(this.time * 22);
+      this.bar.poly([x - 7, y - 3, x + barWidth * 0.25, y - (16 + 9 * lick) * scale, x + barWidth * 0.45, y - 8 * scale, x + barWidth * 0.62, y - (24 - 8 * lick) * scale, x + barWidth + 7, y - 3]).fill(0xff7a1a).stroke({ color: INK, width: 3, join: 'round' });
+    }
 
     const aimU = c.aim.side * (goal.halfWidth - this.shotTuning.apuntadoPalo);
     const aimV = c.aim.mode === 'lob' ? this.shotTuning.vaselina.alturaApuntado : this.shotTuning.alturaApuntado;
@@ -928,6 +1127,8 @@ export class PlayView {
 
   private drawLabels(alpha: number): void {
     const { camera } = this;
+    // In a celebration the camera is close and so are the words.
+    const settled = this.party ? 1.7 : 1;
     for (let i = this.labels.length - 1; i >= 0; i--) {
       const l = this.labels[i] as Label;
       if (!l.sticky && this.time >= l.until) {
@@ -940,10 +1141,19 @@ export class PlayView {
       const p = camera.project(x, y, 1.5);
       // The seconds of somebody who is not in the picture do not hang on its edge.
       l.text.visible = !l.sticky || (p.x > -30 && p.x < camera.width + 30);
-      const half = (l.text.width / 2) * 1 + 8;
+      const half = l.text.width / 2 + 8;
+      if (l.rise > 0) {
+        // It goes up on its own, swaying.
+        const left = l.until - this.time;
+        const up = 1.5 - left;
+        l.text.position.set(p.x + Math.sin(up * 4 + l.x * 9) * 16, p.y - up * l.rise);
+        l.text.alpha = clamp(left / 0.5, 0, 1);
+        l.text.scale.set(1.5 + up * 0.5);
+        continue;
+      }
       l.text.position.set(clamp(p.x, half, Math.max(half, camera.width - half)), Math.max(96, p.y));
       // Pops in big, settles, then fades at the end.
-      l.text.scale.set(Math.max(1, l.text.scale.x - 0.08));
+      l.text.scale.set(Math.max(settled, l.text.scale.x - 0.08));
       l.text.alpha = l.sticky ? 1 : clamp((l.until - this.time) / 0.25, 0, 1);
     }
   }

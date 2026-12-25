@@ -5,6 +5,7 @@
  */
 import { z } from 'zod';
 import { CupStateSchema } from '../app/cup';
+import { emptyRecords, RecordsSchema } from '../app/records';
 import { TACTICS } from '../sim/match/defence';
 
 const KEY = 'wis2:save';
@@ -47,7 +48,8 @@ const SaveSchema = z.object({
   cup: CupStateSchema.nullable().default(null),
   /** Kept as opaque records so older saves stay readable; finished cups are `CupRecord`s. */
   history: z.array(z.unknown()).default(() => []),
-  records: z.record(z.string(), z.unknown()).default(() => ({})),
+  /** Careers, marks to beat, rivalries and moments (src/app/records.ts). */
+  records: RecordsSchema.default(emptyRecords),
   album: z.record(z.string(), z.unknown()).default(() => ({})),
 });
 export type SaveData = z.infer<typeof SaveSchema>;

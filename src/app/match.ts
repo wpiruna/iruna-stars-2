@@ -29,7 +29,12 @@ import { swimActivity } from './ambience';
 import { GoalReplay } from './replay';
 import { capsOf, resolveSquad } from './squad';
 import type { MatchReport } from './cup';
+import { MatchLog } from './matchlog';
+import type { MatchSummary } from './records';
 import { dangersOf } from './report';
+import { shotName } from './special';
+import { frameParty } from '../render/director';
+import { PARTIES, Party, partyFor, type BigParty, type Cue, type PartyKind } from '../render/party';
 import type { Goal } from '../sim/field';
 import { vibrate } from './platform';
 import type { DebugCall, Session } from './session';
@@ -52,6 +57,8 @@ export interface MatchOptions {
   defend?: { sure?: boolean };
   /** A match of the Copa: the round it is, for the captions. A draw goes to penalties. */
   cup?: { round: string };
+  /** No match: the champions, in the water, with Miriam. */
+  finale?: boolean;
   /** How we defend (default: the tactic chosen last). */
   tactic?: Tactic;
   /** Sees every event of the match (the tutorial). */
@@ -119,6 +126,16 @@ export class MatchSession implements Session {
   private readonly plays = new Map<string, number>();
   readonly referee: Referee | null;
   private readonly cup: { round: string } | null;
+  private readonly finale: boolean;
+  /** Who did what (src/app/matchlog.ts). */
+  private readonly log = new MatchLog();
+  /** A celebration on, or waiting for its moment; and what comes after it. */
+  private party: Party | null = null;
+  private toParty: { kind: PartyKind | BigParty; star: Swimmer } | null = null;
+  private lastParty: PartyKind | null = null;
+  private specialId = 0;
+  private specialTimer = -1;
+  private chatter = 9;
   /** The two their report warns about (src/app/report.ts): ⚠ over them when they get the ball. */
   private readonly dangers: ReadonlySet<Player>;
   private readonly observer: ((event: MatchEvent) => void) | null;
@@ -169,6 +186,7 @@ export class MatchSession implements Session {
     this.manUp = options.manUp ?? null;
     this.defend = options.defend !== undefined;
     this.cup = options.cup ?? null;
+    this.finale = options.finale === true;
     this.dangers = new Set(dangersOf(rival, data.tuning.ataque.zona.mano));
     this.lab = counter !== null || this.manUp !== null || this.defend;
     this.seed = (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0;
@@ -275,6 +293,7 @@ export class MatchSession implements Session {
         referee: referee?.name ?? '',
         stats: null,
         pendingChanges: 0,
+        streak: 0,
       },
     });
     if (this.manUp || this.defend) {
@@ -312,6 +331,9 @@ export class MatchSession implements Session {
         },
       });
       this.banner(`¡CONTRA ${counter.attackers}x${counter.defenders}!`, 'great', 'Nada con el balón y pasa al que quede libre');
+    } else if (this.finale) {
+      hud.set({ match: null });
+      this.toParty = { kind: 'coach', star: [...this.match.inPlay(0)][0] as Swimmer };
     } else {
       this.banner(this.cup ? this.cup.round.toUpperCase() : `${ORDINAL[1]} PERIODO`, 'neutral', `${ours.code} – ${rival.code}${referee ? ` · Árbitro: ${referee.name}` : ''}`);
     }
@@ -320,6 +342,10 @@ export class MatchSession implements Session {
   /** Where the camera looks: the play, or the goal being replayed. */
   private direct(camera: Camera, snap: boolean): void {
     const m = this.match;
+    if (this.party) {
+      frameParty(camera, this.party.focus, snap);
+      return;
+    }
     if (this.replay?.playing && this.replayed) {
       const { goal, shot } = this.replayed;
       if (this.secondAngle && shot) frameBehind(camera, goal, shot, 2.2, snap, 118, GOAL_HEAD);
@@ -487,13 +513,28 @@ export class MatchSession implements Session {
     if (input.pause && !this.pauseHeld && !hud.get().result) this.setPaused(!hud.get().paused);
     this.pauseHeld = input.pause;
     if (hud.get().paused) return;
+    if (this.specialTimer >= 0) {
+      this.specialTimer -= 1 / 60;
+      if (this.specialTimer < 0) hud.set({ special: null });
+    }
     if (this.freeze > 0) {
       this.freeze--;
       return;
     }
     this.stepGoalHeadline();
-    // A goal replay: the match waits; any button skips it.
+    // A celebration or a goal replay: the match waits; any button goes on.
     const pressed = input.shot || input.skill || input.touching;
+    if (this.finale && !this.party && this.toParty) {
+      this.beginParty(this.toParty.kind, this.toParty.star);
+      this.toParty = null;
+      this.deps.sfx.crowd('win');
+      return;
+    }
+    if (this.party) {
+      if (this.party.over || (pressed && !this.skipHeld && this.party.time > 0.4)) this.endParty(pressed);
+      else this.skipHeld = pressed;
+      return;
+    }
     if (this.replay?.playing) {
       const skipped = pressed && !this.skipHeld;
       if (skipped) this.replay.stop();
@@ -505,7 +546,9 @@ export class MatchSession implements Session {
     const pad = this.match.phase === 'penalty' ? this.playView.camera.padInPool(input.x, input.y) : input;
     const events = this.match.step({ x: pad.x, y: pad.y, touching: input.touching, shot: input.shot, skill: input.skill });
     this.replay?.record(events);
+    this.note(events);
     for (const event of events) this.handle(event);
+    this.banter();
     this.flushChanges();
     this.stepChanges();
     if (this.shoutTimer >= 0) {
@@ -519,6 +562,13 @@ export class MatchSession implements Session {
     }
     const due = this.replayDue;
     if (due && this.replay && this.replay.frame >= due.to) {
+      // First whoever has scored has his moment.
+      if (this.toParty) {
+        this.beginParty(this.toParty.kind, this.toParty.star);
+        this.toParty = null;
+        this.skipHeld = pressed;
+        return;
+      }
       this.replayDue = null;
       this.replayed = due;
       this.secondAngle = false;
@@ -532,6 +582,12 @@ export class MatchSession implements Session {
     this.deps.sfx.setAmbience(swimActivity([...this.match.inPlay(0), ...this.match.inPlay(1)]), this.tension(), 1 / 60);
     this.refreshHud();
     if (this.finishTimer >= 0) {
+      if (this.toParty) {
+        this.beginParty(this.toParty.kind, this.toParty.star);
+        this.toParty = null;
+        this.skipHeld = pressed;
+        return;
+      }
       this.finishTimer -= 1 / 60;
       if (this.finishTimer < 0) this.deps.onFinished();
     }
@@ -738,7 +794,8 @@ export class MatchSession implements Session {
     if (!state) return;
     const manUp = this.manUpState();
     const pendingChanges = m.changesOf(0).length;
-    const snapshot = `${m.score.join('-')}|${m.period}|${Math.ceil(m.clock)}|${Math.ceil(m.shotClock)}|${m.possession}|${m.padMode}|${m.phase}|${JSON.stringify(manUp)}|${pendingChanges}`;
+    const streak = Math.round(m.streak * 50) * 2;
+    const snapshot = `${m.score.join('-')}|${m.period}|${Math.ceil(m.clock)}|${Math.ceil(m.shotClock)}|${m.possession}|${m.padMode}|${m.phase}|${JSON.stringify(manUp)}|${pendingChanges}|${streak}`;
     if (snapshot === this.lastSnapshot) return;
     this.lastSnapshot = snapshot;
     hud.set({
@@ -753,6 +810,7 @@ export class MatchSession implements Session {
         phase: m.phase,
         manUp,
         pendingChanges,
+        streak,
       },
     });
   }
@@ -794,6 +852,7 @@ export class MatchSession implements Session {
         }
         // The referee gives it with a long blast, just after the ball hits the net (Julián).
         sfx.play('goalWhistle', 1, 0.3);
+        if (this.replay && ours && event.scorer?.team === 0 && !event.scorer.keeper) this.toParty = this.partyOf(event.scorer, event.score);
         if (this.replay) this.showGoal(event);
         else {
           // The labs keep the plain caption.
@@ -865,6 +924,22 @@ export class MatchSession implements Session {
         this.changeRows[event.in.team].push({ out: card(event.out), in: card(event.in), ...(event.chosen ? {} : { note: 'expulsado' }) });
         break;
       }
+      case 'streak':
+        this.banner('¡EN RACHA!', 'great', 'Mantén TIRO hasta el final de la barra: tiro especial');
+        sfx.play('success');
+        break;
+      case 'special': {
+        // Everything stops for a moment: here it comes, with his name on it.
+        const { player } = event.who;
+        const photo = player.photos[1] ?? player.photos[0];
+        const seconds = m.setup.match.racha.especial.pausa;
+        hud.set({ special: { id: ++this.specialId, name: shotName(player), number: player.number, nickname: player.nickname, position: player.position, ...(photo ? { photo } : {}) } });
+        this.freeze = Math.round(seconds * 60);
+        this.specialTimer = seconds;
+        sfx.play('special');
+        if (save.settings.vibration) vibrate([20, 20, 20, 20, 60]);
+        break;
+      }
       case 'tired':
         // The coach wants him out (GDD §11.3).
         this.coach(pickPhrase(this.deps.data, 'emilio_cambio', () => this.rng.next(), this.rival.id, this.rival.name) || '¡CAMBIO!', who(event.who), 'Pausa › Banquillo');
@@ -906,6 +981,7 @@ export class MatchSession implements Session {
         if (event.by.team === 1 && this.dangers.has(event.by.player) && m.phase === 'positional') this.playView.caption('⚠', 0xffd23f, { x: event.by.pos.x, y: event.by.pos.y - 0.5 }, 0.8);
         break;
       case 'release':
+        if (event.plan.special) this.banner(shotName(event.who.player).toUpperCase(), 'great');
         this.lastShooterTeam = event.who.team;
         this.lastRelease = this.replay?.frame ?? -1;
         this.lastReleaseAt = { x: event.who.pos.x, y: event.who.pos.y };
@@ -1026,10 +1102,106 @@ export class MatchSession implements Session {
     return [...m.inPlay(0), ...m.benchOf(0), ...m.exclusions.filter((e) => e.swimmer.team === 0 && !e.forGame).map((e) => e.swimmer)].map((s) => s.player.id);
   }
 
+  /** Seconds of scoreboard left in the whole match. */
+  private get left(): number {
+    const m = this.match;
+    return Math.max(0, m.setup.periods - m.period) * m.setup.periodSeconds + m.clock;
+  }
+
+  private note(events: readonly MatchEvent[]): void {
+    if (this.lab) return;
+    const m = this.match;
+    const keeperOf = (team: 0 | 1): Swimmer => (m.keepers[team] as (typeof m.keepers)[number]).swimmer;
+    for (const e of events) this.log.see(e, m.time, this.left, keeperOf);
+  }
+
+  /** How this goal is celebrated: his own way, or everybody together if it is the one that may win it. */
+  private partyOf(star: Swimmer, score: readonly [number, number]): { kind: PartyKind | BigParty; star: Swimmer } {
+    if (score[0] - score[1] === 1 && this.left <= 40) return { kind: 'winner', star };
+    const wish = star.player.celebration;
+    let kind: PartyKind = !wish || wish === 'any' ? partyFor(star.player.id) : wish;
+    // «Absurda»: never the same one twice in a row.
+    while (wish === 'any' && (kind === this.lastParty || kind === partyFor(star.player.id))) kind = this.rng.pick([...PARTIES]);
+    this.lastParty = kind;
+    return { kind, star };
+  }
+
+  private beginParty(kind: PartyKind | BigParty, star: Swimmer): void {
+    const m = this.match;
+    const mates = [...m.inPlay(0)].filter((s) => s !== star);
+    // For the big ones the bench jumps in too.
+    const bench = kind === 'winner' || kind === 'toss' || kind === 'coach' ? [...m.benchOf(0)] : [];
+    const cast = [star, ...mates, ...bench];
+    const from = cast.map((s, i) => (s.away ? { x: 5 + i, y: 1 } : { x: s.pos.x, y: s.pos.y }));
+    const own = star.player.phrases.length > 0 && this.rng.chance(0.5) ? this.rng.pick(star.player.phrases) : undefined;
+    this.party = new Party(kind, from, m.setup.field, () => this.rng.next(), kind === 'toss' || kind === 'coach' ? undefined : own);
+    this.timeScale = 1;
+    this.slowSeconds = 0;
+    this.goalTimer = -1;
+    const victim = kind === 'shark' ? ((m.keepers[1] as (typeof m.keepers)[number] | undefined)?.swimmer ?? null) : null;
+    this.playView.startParty(this.party, cast, victim, (cue) => this.cue(cue));
+    const over = kind === 'coach' ? { title: '¡CAMPEONES!', text: 'Y una tradición es una tradición…' } : { title: '¡VICTORIA!', text: `${star.player.nickname}, el mejor del partido` };
+    hud.set({ party: kind === 'toss' || kind === 'coach' ? over : { title: '', text: '' }, banner: null });
+  }
+
+  private cue(cue: Cue): void {
+    if (cue.type === 'sound') this.deps.sfx.play(cue.name, cue.level ?? 1);
+    else if (cue.type === 'flash') hud.set({ flash: hud.get().flash + 1 });
+  }
+
+  private endParty(pressed: boolean): void {
+    if (this.finale) {
+      this.deps.onFinished();
+      return;
+    }
+    this.party = null;
+    this.playView.endParty();
+    this.playView.snapCamera();
+    this.skipHeld = pressed;
+    // The headline goes with the replay, or on its own if there is none.
+    if (hud.get().goal) this.goalTimer = 0.8;
+    hud.set({ party: null });
+  }
+
+  /** Every now and then somebody on the bench has something to say (sheet → Frases → Banquillo). */
+  private banter(): void {
+    const m = this.match;
+    if (this.lab || (m.phase !== 'positional' && m.phase !== 'transition')) return;
+    this.chatter -= 1 / 60;
+    if (this.chatter > 0) return;
+    const text = pickPhrase(this.deps.data, 'banquillo', () => this.rng.next());
+    this.chatter = text && this.playView.benchSays(text, 4 + this.rng.next() * 3) ? 13 + this.rng.next() * 12 : 2;
+  }
+
+  /** The whole match for the records (src/app/records.ts). */
+  summary(): MatchSummary {
+    const m = this.match;
+    const score: [number, number] = [m.score[0], m.score[1]];
+    const ours = m.setup.sides[0];
+    return {
+      rival: this.rival,
+      score,
+      ...(this.cup && score[0] === score[1] ? { toPenalties: true } : {}),
+      lines: this.log.ours(),
+      squad: [...ours.field, ...(ours.bench ?? []), ours.keeper],
+      mvp: this.log.mvp(score),
+      moments: this.log.moments(score),
+      behind: this.log.behind,
+      date: new Date().toISOString(),
+    };
+  }
+
   private finish(): void {
     const m = this.match;
     const [ours, theirs] = m.score;
     const outcome = ours > theirs ? 'won' : ours < theirs ? 'lost' : 'draw';
+    if (outcome === 'won' && !this.lab) {
+      // The star goes up in the air.
+      const mvp = this.log.mvp([ours, theirs]);
+      const keeper = (m.keepers[0] as (typeof m.keepers)[number]).swimmer;
+      const star = [...m.inPlay(0), keeper].find((s) => s.player === mvp?.player) ?? [...m.inPlay(0)].sort((a, b) => (this.tally.get(b.player) ?? 0) - (this.tally.get(a.player) ?? 0))[0];
+      if (star) this.toParty = { kind: 'toss', star };
+    }
     if (outcome === 'won') this.deps.sfx.crowd('win');
     else this.deps.sfx.crowd('lose');
     // In the Copa there are no draws: penalties, right now.

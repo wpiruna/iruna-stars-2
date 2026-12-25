@@ -1,5 +1,5 @@
 /** A player on screen: the sprites of his drawing, with his skin, cap and number (GDD §16). */
-import { Container, Sprite, Text, Texture, type Renderer } from 'pixi.js';
+import { Graphics, Container, Sprite, Text, Texture, type Renderer } from 'pixi.js';
 import type { Appearance, HairColor, Player } from '../data/model';
 import type { Drawing } from './anim';
 import { ballPicture, DRAWN_SCALE, picture, UNDER_SCALE, type Layer, type Picture } from './atlas';
@@ -182,11 +182,17 @@ export function handOf(drawing: Drawing, ppm: number, looks: Looks = looksFrom({
 }
 
 /** The ball, with its trail when it flies fast. */
+/** The flames behind a special shot, in ball radii: back along the way it comes from, and to each side. */
+const FLAME = [-1.5, 0, -1, 1, 0.2, 1.55, 1.9, 1.35, 1.8, 0.95, 4, 0.95, 3.5, 0.45, 6.4, 0, 3.7, -0.5, 4.4, -1.05, 2, -0.9, 1.6, -1.4, 0.1, -1.55, -1, -1];
+
 export class BallView {
   readonly ball = new Sprite();
+  readonly flame = new Graphics();
   readonly trail: Sprite[] = [];
   private readonly past: number[] = [];
   private spin = 0;
+  /** A special shot: it burns. */
+  onFire = false;
 
   constructor(length = 6) {
     for (let i = 0; i < length; i++) {
@@ -205,7 +211,8 @@ export class BallView {
     this.ball.position.set(x + layer.x * k, y + layer.y * k);
     this.past.unshift(x, y);
     if (this.past.length > this.trail.length * 4) this.past.length = this.trail.length * 4;
-    const shown = speed > 14;
+    const shown = speed > 14 && !this.onFire;
+    this.burn(x, y, k * 0.5 * layer.texture.width);
     this.trail.forEach((ghost, i) => {
       const px = this.past[(i + 1) * 4 - 2];
       const py = this.past[(i + 1) * 4 - 1];
@@ -219,7 +226,29 @@ export class BallView {
     });
   }
 
+  private burn(x: number, y: number, r: number): void {
+    const { flame, past } = this;
+    flame.clear();
+    const dx = x - (past[6] ?? x);
+    const dy = y - (past[7] ?? y);
+    const d = Math.hypot(dx, dy);
+    if (!this.onFire || d < 0.5) return;
+    const [ux, uy] = [-dx / d, -dy / d];
+    for (const [size, color] of [[1.12, 0xf0401e], [0.8, 0xff9a1e], [0.5, 0xffe27a]] as const) {
+      const points: number[] = [];
+      for (let i = 0; i < FLAME.length; i += 2) {
+        // The tongues at the back flicker.
+        const back = (FLAME[i] ?? 0) * (i > 4 && i < 22 ? 0.85 + Math.random() * 0.35 : 1) * r * size;
+        const side = (FLAME[i + 1] ?? 0) * r * size;
+        points.push(x + ux * back - uy * side, y + uy * back + ux * side);
+      }
+      flame.poly(points).fill(color);
+      if (size > 1) flame.stroke({ color: 0x0a1230, width: Math.max(2, r * 0.18), join: 'round' });
+    }
+  }
+
   clearTrail(): void {
+    this.flame.clear();
     this.past.length = 0;
     for (const ghost of this.trail) ghost.visible = false;
   }

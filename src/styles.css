@@ -2186,6 +2186,16 @@ kbd {
   --accent: #ff8b8b;
   background: linear-gradient(100deg, rgb(4 17 42 / 0.95) 0%, rgb(42 14 30 / 0.95) 100%);
 }
+/* While he celebrates it goes to a corner: the scene, the bench and the stand are what there is to see. */
+.goal-head--low {
+  top: auto;
+  bottom: calc(0.8rem + var(--safe-b));
+  left: calc(1rem + var(--safe-l));
+  scale: 0.8;
+  transform: none;
+  transform-origin: 0 100%;
+  animation: name-in-left 0.4s cubic-bezier(0.1, 1.2, 0.3, 1) both;
+}
 .goal-head--leaving {
   animation: goal-head-out 0.35s ease-in both;
 }
@@ -2401,7 +2411,7 @@ kbd {
 }
 .man-up {
   position: absolute;
-  top: calc(4.1rem + var(--safe-t));
+  top: calc(6.1rem + var(--safe-t));
   left: calc(1rem + var(--safe-l));
   transform: skewX(-7deg);
   padding: 0.15rem 0.9rem;
@@ -4578,6 +4588,582 @@ kbd {
 }
 @media (prefers-reduced-motion: reduce) {
   .confetti {
+    display: none;
+  }
+}
+
+/* ------------------------------------------- celebrations, streak and the special shot (E6) */
+.streak {
+  position: absolute;
+  top: calc(4.05rem + var(--safe-t));
+  left: calc(1rem + var(--safe-l));
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.1rem 0.6rem 0.1rem 0.3rem;
+  background: rgb(4 17 42 / 0.72);
+  border-radius: 0.35rem;
+}
+.streak svg {
+  width: 1.15rem;
+  height: 1.35rem;
+  fill: #7f95b8;
+}
+.streak__bar {
+  width: 9rem;
+  height: 0.5rem;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.18);
+  border-radius: 0.25rem;
+}
+.streak__bar i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--yellow), var(--orange));
+  transition: width 0.3s;
+}
+.streak b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.15rem;
+  color: var(--ink);
+}
+.streak--full {
+  background: linear-gradient(90deg, var(--yellow), var(--orange));
+}
+.streak--full svg {
+  fill: var(--red);
+  animation: burn 0.35s ease-in-out infinite alternate;
+}
+.streak--full .streak__bar {
+  display: none;
+}
+@keyframes burn {
+  from {
+    transform: scale(1) rotate(-4deg);
+  }
+  to {
+    transform: scale(1.18, 1.3) rotate(5deg);
+  }
+}
+.controls--hot .tbtn--shot {
+  opacity: 1;
+  color: var(--ink);
+  background: radial-gradient(circle at 50% 65%, var(--yellow), var(--orange) 70%, var(--red));
+  border-color: var(--yellow);
+  box-shadow: 0 0 1.4rem 0.2rem rgb(255 122 26 / 0.8);
+}
+
+.special {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: rgb(4 17 42 / 0.55);
+}
+.special__band {
+  position: absolute;
+  left: -6%;
+  right: -6%;
+  top: 50%;
+  height: 21rem;
+  display: flex;
+  align-items: center;
+  gap: 2rem;
+  padding-left: 14%;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 5rem, rgb(255 255 255 / 0.22) 5rem 5.3rem, transparent 5.3rem 8rem),
+    linear-gradient(90deg, #c21d2b 0%, var(--orange) 45%, var(--yellow) 100%);
+  border-block: 0.5rem solid #fff;
+  transform: translateY(-50%) rotate(-5deg);
+  animation:
+    band-in 0.22s cubic-bezier(0.1, 0.9, 0.3, 1) both,
+    band-run 0.35s linear infinite;
+}
+.special__face {
+  flex: none;
+  width: 19rem;
+  height: 27rem;
+  overflow: hidden;
+  border: 0.45rem solid #fff;
+  border-radius: 1rem;
+  background: var(--navy-2);
+  transform: rotate(3deg);
+  animation: face-in 0.35s 0.08s cubic-bezier(0.1, 1.2, 0.3, 1) both;
+}
+.special__face img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 12%;
+}
+.special__text {
+  display: flex;
+  flex-direction: column;
+  animation: name-in 0.35s 0.16s cubic-bezier(0.1, 1.2, 0.3, 1) both;
+}
+.special__text span {
+  font-size: 2.6rem;
+  font-weight: 800;
+  font-style: italic;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.special__text strong {
+  max-width: 44rem;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 7.4rem;
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fff;
+  -webkit-text-stroke: 0.1em var(--ink);
+  paint-order: stroke fill;
+  transform: skewX(-9deg);
+}
+@keyframes name-in-left {
+  from {
+    transform: translateX(-40rem);
+  }
+}
+@keyframes band-in {
+  from {
+    transform: translate(-100%, -50%) rotate(-5deg);
+  }
+}
+@keyframes band-run {
+  to {
+    background-position:
+      -8rem 0,
+      0 0;
+  }
+}
+@keyframes face-in {
+  from {
+    transform: translateX(-60rem) rotate(-14deg);
+  }
+}
+@keyframes name-in {
+  from {
+    transform: translateX(70rem);
+  }
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  animation: flash 0.5s ease-out both;
+}
+@keyframes flash {
+  to {
+    opacity: 0;
+  }
+}
+.party-skip {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(0.5rem + var(--safe-b));
+  padding: 0.25rem 0.8rem;
+  font-size: 1rem;
+  background: rgb(4 17 42 / 0.6);
+  border-radius: 0.35rem;
+}
+.party-head {
+  position: absolute;
+  top: calc(1.2rem + var(--safe-t));
+  left: calc(1.6rem + var(--safe-l));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  white-space: nowrap;
+  animation: name-in 0.4s cubic-bezier(0.1, 1.2, 0.3, 1) both;
+}
+.party-head strong {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 5rem;
+  line-height: 1;
+  color: var(--yellow);
+  -webkit-text-stroke: 0.1em var(--ink);
+  paint-order: stroke fill;
+  transform: skewX(-9deg);
+}
+.party-head span {
+  margin-top: 0.3rem;
+  padding: 0.1rem 1rem;
+  font-size: 1.5rem;
+  font-weight: 800;
+  background: rgb(4 17 42 / 0.8);
+  border-radius: 0.35rem;
+}
+
+/* The star of the match and what will be told of it. */
+.epilogue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 36rem;
+}
+.mvp {
+  display: flex;
+  align-items: center;
+  gap: 1.3rem;
+  padding: 0.5rem 1.2rem 0.5rem 0.9rem;
+  background: linear-gradient(100deg, rgb(255 210 63 / 0.28), rgb(255 210 63 / 0.06));
+  border-left: 0.35rem solid var(--yellow);
+  border-radius: 0.6rem;
+}
+.mvp__card {
+  width: 6.4rem;
+}
+.mvp__text {
+  display: flex;
+  flex-direction: column;
+}
+.mvp__text span {
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--yellow);
+}
+.mvp__text strong {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 2.6rem;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+.mvp__text small {
+  font-size: 1.3rem;
+  opacity: 0.7;
+}
+.mvp__text em {
+  font-size: 1.3rem;
+}
+.tale {
+  margin: 0;
+  padding: 0.35rem 0.9rem;
+  font-size: 1.2rem;
+  background: rgb(255 255 255 / 0.08);
+  border-left: 0.35rem solid var(--cyan);
+  border-radius: 0.4rem;
+}
+.tale b {
+  font-family: var(--display);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+  color: var(--cyan);
+}
+.tale--record {
+  border-left-color: var(--orange);
+}
+.tale--record b {
+  color: var(--orange);
+}
+/* With so much to tell, the rest of the result gives way. */
+.result--match:has(.epilogue) .result__main {
+  gap: 0.9rem;
+}
+.result--match:has(.epilogue) .result__title {
+  font-size: 5rem;
+}
+.result--match:has(.epilogue) .result__score strong {
+  font-size: 4rem;
+}
+.result--match:has(.epilogue) .result__phrase {
+  font-size: 1.25rem;
+}
+
+/* --------------------------------------------------------------- cabinet and album (E6) */
+.cabinet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+}
+.cabinet__side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  min-width: 0;
+}
+.cabinet__totals {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+}
+.cabinet__totals span {
+  padding: 0.4rem 0.9rem;
+  background: rgb(255 255 255 / 0.07);
+  border-radius: 0.5rem;
+}
+.cabinet__totals b {
+  margin-right: 0.3rem;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 2rem;
+  color: var(--yellow);
+}
+.cabinet ul,
+.moments {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cabinet__cups li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.8rem;
+  margin-bottom: 0.4rem;
+  background: rgb(255 255 255 / 0.06);
+  border-left: 0.3rem solid rgb(255 255 255 / 0.25);
+  border-radius: 0.4rem;
+}
+.cabinet__cups li.won {
+  background: rgb(255 210 63 / 0.18);
+  border-left-color: var(--yellow);
+}
+.cabinet__cups span,
+.cabinet__marks span {
+  font-size: 1.05rem;
+  opacity: 0.75;
+}
+.cabinet__marks li {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.3rem 0.8rem;
+  margin-bottom: 0.35rem;
+  background: rgb(255 255 255 / 0.06);
+  border-radius: 0.4rem;
+}
+.cabinet__marks li.none {
+  opacity: 0.5;
+}
+.cabinet__marks li > b {
+  width: 3rem;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 2.2rem;
+  text-align: center;
+  color: var(--yellow);
+}
+.cabinet__marks div {
+  display: flex;
+  flex-direction: column;
+}
+.careers {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+}
+.careers th:first-child,
+.careers td:nth-child(2) {
+  text-align: left;
+}
+.careers th:first-child {
+  font-size: 1rem;
+  font-weight: 600;
+  opacity: 0.6;
+}
+.careers td {
+  padding: 0.3rem 0.5rem;
+}
+.careers td:first-child {
+  width: 3rem;
+  font-family: var(--display);
+  color: var(--cyan);
+}
+.careers td:nth-child(2) {
+  font-weight: 800;
+  text-transform: uppercase;
+}
+.careers tbody tr:nth-child(odd) {
+  background: rgb(255 255 255 / 0.05);
+}
+.careers button {
+  min-width: 3.6rem;
+  padding: 0.4rem 0.6rem;
+  font-weight: 800;
+  background: rgb(255 255 255 / 0.1);
+  border-radius: 0.35rem;
+}
+.careers button.on {
+  color: var(--ink);
+  background: var(--yellow);
+}
+.careers td.on {
+  font-weight: 800;
+  color: var(--yellow);
+}
+.rows--wide {
+  grid-template-columns: 1fr;
+}
+.rivalry {
+  display: flex;
+  gap: 1.4rem;
+}
+.rivalry b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.6rem;
+}
+.rivalry .won b {
+  color: #62e08f;
+}
+.rivalry .lost b {
+  color: #ff8b8b;
+}
+.moments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.8rem;
+}
+.moments li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.7rem 1rem;
+  background: rgb(255 255 255 / 0.05);
+  border: 0.12rem dashed rgb(255 255 255 / 0.25);
+  border-radius: 0.6rem;
+}
+.moments li b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.5rem;
+  opacity: 0.6;
+}
+.moments li.lived {
+  background: rgb(255 210 63 / 0.16);
+  border: 0.12rem solid var(--yellow);
+}
+.moments li.lived b {
+  color: var(--yellow);
+  opacity: 1;
+}
+.moments em {
+  font-size: 1rem;
+  opacity: 0.7;
+}
+.album__count {
+  margin: 0 0 0.8rem;
+}
+.album__page {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 1rem;
+  margin-bottom: 1.4rem;
+}
+.card {
+  --tint: var(--blue);
+  display: flex;
+  flex-direction: column;
+  padding: 0.4rem 0.4rem 0.5rem;
+  text-align: left;
+  color: var(--ink);
+  background: linear-gradient(170deg, #fdfdfd 0%, #dfe8f7 100%);
+  border-radius: 0.6rem;
+  box-shadow: 0 0.25rem 0 rgb(4 17 42 / 0.7);
+}
+.card--goalkeeper {
+  --tint: var(--red);
+}
+.card--center {
+  --tint: #7a3fd1;
+}
+.card--wing {
+  --tint: #0f9b76;
+}
+.card--point {
+  --tint: #d97a12;
+}
+.card--gold {
+  background: linear-gradient(150deg, #fff3b8 0%, #ffd23f 45%, #fff6cf 60%, #e8a91c 100%);
+}
+.card__photo {
+  position: relative;
+  overflow: hidden;
+  border: 0.16rem solid var(--tint);
+  border-radius: 0.4rem;
+}
+.card__medals {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  justify-content: space-around;
+  padding: 0.15rem;
+  background: rgb(4 17 42 / 0.7);
+}
+.card__medals i {
+  font-style: normal;
+  font-size: 1.15rem;
+  color: var(--yellow);
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+.card__medals i.on {
+  filter: none;
+  opacity: 1;
+}
+.card__name {
+  padding-top: 0.25rem;
+  overflow: hidden;
+  font-family: var(--display);
+  font-size: 1.3rem;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.card__back {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.98rem;
+  line-height: 1.2;
+}
+.album__rivals {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.8rem;
+  margin-top: 0.7rem;
+}
+.album__rival {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.8rem;
+  text-align: center;
+  background: rgb(255 255 255 / 0.08);
+  border-radius: 0.6rem;
+}
+.album__rival span {
+  font-size: 1rem;
+  opacity: 0.75;
+}
+.album__rival--none {
+  background: none;
+  border: 0.14rem dashed rgb(255 255 255 / 0.3);
+  opacity: 0.6;
+}
+.album__rival--none i {
+  font-family: var(--display);
+  font-style: normal;
+  font-size: 3rem;
+  line-height: 1.33;
+}
+@media (prefers-reduced-motion: reduce) {
+  .special__band,
+  .special__face,
+  .special__text,
+  .party-head,
+  .streak--full svg {
+    animation: none;
+  }
+  .flash {
     display: none;
   }
 }

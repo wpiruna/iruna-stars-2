@@ -18,6 +18,7 @@ export type ScreenName =
   | 'cupPreview'
   | 'cupOver'
   | 'cupWon'
+  | 'cabinet'
   | 'play'
   | 'shootoutResult'
   | 'matchResult';

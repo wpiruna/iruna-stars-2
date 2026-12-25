@@ -760,6 +760,11 @@
       "zoom": 1.25,
       "guardar": 4
     },
+    "racha": {
+      "_nota": "Racha del equipo que lleva una persona (E6), de 0 a 1: lo que suma cada cosa y lo que quita encajar o perder el balón; 'enfria' por segundo. Llena, si se mantiene TIRO hasta el final de la barra sale el tiro especial de ese jugador: 'pausa' s de rótulo, velocidad y dispersión multiplicadas, 'sorpresa' s que el portero tarda de más, 'bloqueo' lo que queda de la probabilidad de taponarlo y 'presion' de lo que le molesta su defensor. Después, a cero.",
+      "gol": 0.3, "robo": 0.22, "parada": 0.16, "tapon": 0.2, "exclusion": 0.12, "amago": 0.05, "encajar": 0.22, "perder": 0.05, "enfria": 0.0025,
+      "especial": { "velocidad": 1.22, "dispersion": 0.4, "sorpresa": 0.075, "bloqueo": 0.2, "presion": 0.35, "pausa": 1.15 }
+    },
     "tacticas": {
       "_nota": "Cómo defiende un equipo (E4). La equilibrada es la defensa de siempre. 'distancia' multiplica lo que se separan de su hombre; 'hundimiento' (0–1) cuánto se meten los de fuera hacia el boya; 'delante' dónde juega su defensor (−1 por detrás … +1 por delante); 'robo', 'faltas' y 'energia' multiplican lo normal; 'ayuda' es la probabilidad de que un compañero vaya a doblar al boya cuando la recibe; 'reaccion' segundos de más (o de menos) ante una entrada; 'oleada' cuántos salen nadando al recuperar, 'arranque' segundos de más que tarda el otro en volver y 'suelto' metros que se despegan los de fuera pensando ya en la contra.",
       "equilibrada": { "distancia": 1, "hundimiento": 0.1, "delante": 0, "robo": 1, "faltas": 1, "energia": 1, "ayuda": 0.1, "reaccion": 0, "oleada": 2, "arranque": 0, "suelto": 0 },

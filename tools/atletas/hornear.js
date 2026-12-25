@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { loadSwimmer } from './rig.js';
 import { GESTOS } from './gestos.js';
 import { PERSONAS } from './personas.js';
+import { FIESTA } from './fiesta.js';
 
 const q = new URLSearchParams(location.search);
 const SS = 2; // supersampling
@@ -92,9 +93,33 @@ for (const m of capMeshes) { const strap = m.geometry.type === 'TubeGeometry'; i
 wear(parts.skin, skin, WET); wear(parts.eyes, eye, EVERY); wear(parts.brows, brow, EVERY); wear(parts.beard, beard, EVERY);
 { const p = her.parts, me = ['entrenadora']; twin(p.skin, herShirt, me); twin(p.skin, herInk, me); twin(p.tail, herInkHair, me); wear(p.skin, herBody, me); wear(p.eyes, eye, me); wear(p.brows, herBrow, me); wear(p.swept, swept, me); wear(p.tail, herHair, me); wear(p.tie, tie, me); }
 parts.ball.visible = her.parts.ball.visible = false;
+// --- What they take out to celebrate: an axe, an oar, a phone, two sticks -------------------------------
+const wood = toon(0xd9a05b), steel = toon(0xdfe6f2), black = toon(0x1a2036), screen = new THREE.MeshBasicMaterial({ color: 0x9fe3ff }), inkProp = new THREE.MeshBasicMaterial({ color: 0x0a1230, side: THREE.BackSide });
+DARK_LINES.add(inkProp);
+const PROPS = [wood, steel, black, screen, inkProp];
+/** A thing made of boxes and rods along +y, the hand at the origin; each piece with its outline. */
+const thing = (...pieces) => { const g = new THREE.Group(); for (const [geometry, material, x, y, z, grow] of pieces) { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); g.add(m); wear(m, material, ['nadador']); const o = new THREE.Mesh(geometry, inkProp); o.position.copy(m.position); o.scale.set(...grow); g.add(o); wear(o, inkProp, ['nadador']); } g.visible = false; scene.add(g); return g; };
+const rod = (r0, r1, l) => new THREE.CylinderGeometry(r0, r1, l, 10), box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
+const THINGS = {
+  axe: thing([rod(0.022, 0.026, 0.95), wood, 0, 0.3, 0, [1.7, 1.03, 1.7]], [box(0.05, 0.2, 0.27), steel, 0, 0.7, 0.1, [1.6, 1.16, 1.12]]),
+  oar: thing([rod(0.022, 0.026, 1.7), wood, 0, 0.72, 0, [1.7, 1.02, 1.7]], [box(0.05, 0.46, 0.17), steel, 0, 1.6, 0, [1.6, 1.07, 1.18]]),
+  phone: thing([box(0.055, 0.34, 0.18), black, 0, 0.08, 0, [1.6, 1.12, 1.22]], [box(0.065, 0.25, 0.13), screen, 0, 0.09, 0, [1, 1, 1]]),
+  stick: thing([rod(0.03, 0.036, 0.62), wood, 0, 0.12, 0, [1.6, 1.05, 1.6]]), stick2: thing([rod(0.03, 0.036, 0.62), wood, 0, 0.12, 0, [1.6, 1.05, 1.6]]),
+};
+const UPWARDS = new THREE.Vector3(0, 1, 0);
+/** Puts it in his hands: `at` where, `along` which way it points (in his own axes). */
+const holdThing = (g, at, along, spin = 0) => { g.visible = true; sw.group.add(g); g.position.copy(at); g.quaternion.setFromUnitVectors(UPWARDS, new THREE.Vector3(...along).normalize()).multiply(new THREE.Quaternion().setFromAxisAngle(UPWARDS, spin)); };
+const takeOut = (pose, res) => {
+  for (const g of Object.values(THINGS)) g.visible = false;
+  if (!pose.prop) return; const both = res.r.hand.clone().lerp(res.l.hand, 0.5);
+  if (pose.prop === 'axe') holdThing(THINGS.axe, both, pose.axe);
+  else if (pose.prop === 'oar') holdThing(THINGS.oar, both, pose.oar);
+  else if (pose.prop === 'sticks') { holdThing(THINGS.stick, res.r.ball, res.r.hand.y > res.l.hand.y ? [0.1, 1, 0.25] : [0.12, -0.35, 0.8]); holdThing(THINGS.stick2, res.l.ball, res.l.hand.y > res.r.hand.y ? [-0.1, 1, 0.25] : [-0.12, -0.35, 0.8]); }
+  else holdThing(THINGS.phone, res.r.ball, pose.prop === 'selfie' ? [-0.1, 1, 0.1] : [0.05, 1, 0.1], pose.prop === 'selfie' ? 1.2 : 0.25);
+};
 const HAIR_OF_HERS = [swept, herHair];
 const every = new Set(Object.values(worn).flatMap((list) => list.map(([m]) => m)));
-const OPTIONAL = new Set([trousers, beard, buzz, parted, swept, herHair, ...DARK_LINES, eye, brow, herBrow]); // these never hide what is behind them
+const OPTIONAL = new Set([...PROPS, trousers, beard, buzz, parted, swept, herHair, ...DARK_LINES, eye, brow, herBrow]); // these never hide what is behind them
 const veil = new THREE.MeshBasicMaterial({ colorWrite: false }); // what hides others without being drawn itself
 
 const above = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), below = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
@@ -113,24 +138,25 @@ const proj = (P, v) => { const p = v.clone().project(P.cam); return [Math.round(
 // A player: [under, body, beard, cap] as [page, x, y, w, h, ox, oy] or 0, then the number's spot on the
 // cap [x, y, radius, how much of the cap is seen 0–100] and the ball's [x, y, in front] or 0.
 // Somebody on the deck: [shirt, body, beard, cap, number, right hand, cropped hair, hair with a parting].
-const all = { ...GESTOS, ...PERSONAS };
+const all = { ...GESTOS, ...FIESTA, ...PERSONAS };
 const names = q.get('solo') ? q.get('solo').split(',') : Object.entries(all).flatMap(([g, G]) => G.dirs.flatMap((d) => Array.from({ length: G.n }, (_, i) => `${g}/${i}/${d}`)));
 const jobs = [], drawings = {}, people = {}; const t0 = performance.now(); window.hecho = 0; window.total = names.length;
 const layer = (...args) => { const L = shoot(...args); if (!L) return [0, null]; const m = [0, 0, 0, L.c.width, L.c.height, Math.round(L.ox), Math.round(L.oy)]; jobs.push({ c: L.c, m }); return [m, L]; };
 for (const name of names) {
-  const [g, i, d] = name.split('/'), G = all[g], P = G.outfit ? FLOOR : POOL, who = G.outfit ?? 'nadador', pose = G.f(G.loop ? i / G.n : i / Math.max(1, G.n - 1)), figure = who === 'entrenadora' ? her : sw, res = figure.setPose(pose);
+  const [g, i, d] = name.split('/'), G = all[g], P = G.outfit ? FLOOR : POOL, who = G.outfit ?? 'nadador', pose = G.f(G.loop ? i / G.n : i / Math.max(1, G.n - 1)), figure = who === 'entrenadora' ? her : sw, res = figure.setPose(pose); takeOut(pose, res);
   figure.group.rotation.y = (d * Math.PI) / 4; scene.updateMatrixWorld(true);
   for (const m of every) m.visible = false; for (const [o, m] of worn[who]) { o.material = m; o.visible = m !== beard && m !== buzz && m !== parted && m !== trousers; } r.shadowMap.needsUpdate = true;
   const w = (v) => v.clone().applyMatrix4(figure.group.matrixWorld), cr = proj(P, w(res.crown)), rad = 0.1 * SHAPE.head * P.S;
   const spot = (H0) => [cr[0], cr[1], Math.round(rad), Math.round(100 * Math.min(1, (H0?.n ?? 0) / (Math.PI * rad * rad * 0.84)))];
   if (!G.outfit) {
-    const [under] = layer(P, who, below, [skin, cap, capDark, ink, inkCap], UNDER), [body] = layer(P, who, above, [skin, eye, brow, cap, capDark, hole, ink, inkCap], 1), [hat, H0] = layer(P, who, above, [cap, capDark, hole], 1), [hairs] = layer(P, who, above, [beard], 1);
+    const [under] = layer(P, who, below, [skin, cap, capDark, ink, inkCap, ...PROPS], UNDER), [body] = layer(P, who, above, [skin, eye, brow, cap, capDark, hole, ink, inkCap, ...PROPS], 1), [hat, H0] = layer(P, who, above, [cap, capDark, hole], 1), [hairs] = layer(P, who, above, [beard], 1);
     let ball = 0; if (res.ballAt) { const b = proj(P, w(res.ballAt)), hand = proj(P, w(res.r.hand)); ball = [b[0], b[1], b[2] > hand[2] - 0.02 ? 1 : 0]; }
     drawings[name] = [under, body, hairs, hat, spot(H0), ball];
   } else if (who === 'entrenadora') {
     // Her hair goes where the short hair of the others does: the game tints it the same way.
     const hand = proj(P, w(res.r.hand));
-    people[name] = [layer(P, who, null, [herShirt], 1)[0], layer(P, who, null, [herBody, herShirt, herInk, herInkHair, eye, herBrow, tie], 1)[0], 0, 0, spot(null), [hand[0], hand[1]], 0, layer(P, who, null, HAIR_OF_HERS, 1)[0]];
+    const at = G.wet ? above : null;
+    people[name] = [layer(P, who, at, [herShirt], 1)[0], layer(P, who, at, [herBody, herShirt, herInk, herInkHair, eye, herBrow, tie], 1)[0], 0, 0, spot(null), [hand[0], hand[1]], 0, layer(P, who, at, HAIR_OF_HERS, 1)[0]];
   } else {
     const wet = who === 'banador', flesh = wet ? [skin, cap, capDark, hole, ink, inkCap] : [who === 'arbitro' ? white : dark, shirt, inkDressed];
     const [body] = layer(P, who, null, [...flesh, eye, brow], 1), [hairs] = layer(P, who, null, [beard], 1), [hat, H0] = wet ? layer(P, who, null, [cap, capDark, hole], 1) : [0, null];

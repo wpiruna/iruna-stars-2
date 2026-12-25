@@ -21,7 +21,9 @@ export type SoundName =
   | 'click'
   | 'charge'
   | 'success'
-  | 'fanfare';
+  | 'fanfare'
+  /** Celebrations (E6): wood, an axe, a camera, a phone, a shark, a waltz, a disco… */
+  | 'tok' | 'plank' | 'chop' | 'shutter' | 'ring' | 'snore' | 'whoosh' | 'menace' | 'waltz' | 'disco' | 'hush' | 'kiss' | 'special';
 
 /** What the crowd reacts to. "Us" is always our team. */
 export type CrowdMoment =
@@ -585,6 +587,66 @@ export class Sfx {
           // A lesson passed: arpeggio and a held major chord.
           [523, 659, 784].forEach((frequency, i) => this.tone(frequency, now + i * 0.09, 0.14, 0.09, 'square', { attack: 0.004 }));
           for (const frequency of [523, 659, 784, 1047]) this.tone(frequency, now + 0.3, 0.7, 0.06, 'triangle', { attack: 0.01 });
+          break;
+        case 'tok':
+          this.tone(420, now, 0.09, 0.26 * level, 'sine', { attack: 0.002, to: 260 });
+          this.burst(now, 0.03, 0.2 * level, { type: 'bandpass', from: 1500, to: 900, q: 3 });
+          break;
+        case 'plank': {
+          // Each plank of the txalaparta has its own voice.
+          const pitch = 300 + 260 * level;
+          this.tone(pitch, now, 0.13, 0.24, 'sine', { attack: 0.002, to: pitch * 0.86 });
+          this.tone(pitch * 2.76, now, 0.05, 0.07, 'sine', { attack: 0.002 });
+          this.burst(now, 0.02, 0.14, { type: 'bandpass', from: 2200, to: 1500, q: 2 });
+          break;
+        }
+        case 'chop':
+          this.tone(190, now, 0.16, 0.4, 'triangle', { attack: 0.002, to: 80 });
+          this.burst(now, 0.07, 0.42, { type: 'bandpass', from: 2400, to: 900, q: 1.6 });
+          this.burst(now + 0.04, 0.4, 0.34, { type: 'lowpass', from: 4200, to: 500, q: 0.6 });
+          break;
+        case 'shutter':
+          this.burst(now, 0.025, 0.3, { type: 'highpass', from: 3000, to: 3000, q: 0.7 });
+          this.burst(now + 0.08, 0.035, 0.24, { type: 'highpass', from: 2200, to: 2200, q: 0.7 });
+          break;
+        case 'ring':
+          for (let i = 0; i < 6; i++) this.tone(i % 2 === 0 ? 1320 : 1046, now + (i < 3 ? 0 : 0.18) + i * 0.08, 0.08, 0.1, 'square', { attack: 0.004 });
+          break;
+        case 'snore':
+          this.burst(now, 0.8, 0.16, { type: 'bandpass', from: 140, to: 260, q: 2.4, swell: 0.5 });
+          this.tone(1500, now + 0.95, 0.4, 0.03, 'sine', { attack: 0.08, to: 700 });
+          break;
+        case 'whoosh':
+          this.burst(now, 0.7, 0.24 * level, { type: 'bandpass', from: 400, to: 1900, q: 1.1, swell: 0.35 });
+          break;
+        case 'menace':
+          this.tone(level > 0.8 ? 73 : 65, now, 0.3, 0.3, 'sawtooth', { attack: 0.02 });
+          this.tone(level > 0.8 ? 146 : 130, now, 0.26, 0.12, 'triangle', { attack: 0.02 });
+          break;
+        case 'waltz':
+          // Oom-pah-pah.
+          if (level < 0.3) this.tone(131, now, 0.32, 0.2, 'triangle', { attack: 0.01 });
+          else for (const frequency of [330, 392, 523]) this.tone(frequency, now, 0.16, 0.05, 'triangle', { attack: 0.008 });
+          break;
+        case 'disco':
+          for (let beat = 0; beat < 8; beat++) {
+            const at = now + beat * 0.46;
+            this.tone(130, at, 0.14, 0.42, 'sine', { attack: 0.002, to: 45 });
+            this.burst(at + 0.23, 0.05, 0.12, { type: 'highpass', from: 7000, to: 7000, q: 0.7 });
+            for (const [k, frequency] of [[0, 110], [0.115, 220], [0.23, 110], [0.345, 220]] as const) this.tone(frequency * ([1, 1, 1.189, 0.891][beat >> 1] ?? 1), at + k, 0.1, 0.13, 'sawtooth', { attack: 0.005 });
+            if (beat % 2 === 1) this.burst(at, 0.12, 0.2, { type: 'bandpass', from: 1800, to: 1400, q: 0.8 });
+          }
+          break;
+        case 'hush':
+          this.burst(now, 1.1, 0.16, { type: 'highpass', from: 4200, to: 5200, q: 0.6, swell: 0.12 });
+          break;
+        case 'kiss':
+          this.tone(620, now, 0.09, 0.16, 'sine', { attack: 0.004, to: 1500 });
+          this.burst(now + 0.07, 0.03, 0.16, { type: 'bandpass', from: 2600, to: 2600, q: 2 });
+          break;
+        case 'special':
+          this.burst(now, 0.9, 0.3, { type: 'bandpass', from: 220, to: 2800, q: 0.9, swell: 0.75 });
+          [110, 165, 220, 330, 440].forEach((frequency, i) => this.tone(frequency, now + i * 0.09, 0.9 - i * 0.1, 0.09, 'sawtooth', { attack: 0.02 }));
           break;
       }
     } catch {

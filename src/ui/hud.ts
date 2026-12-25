@@ -81,6 +81,8 @@ export interface HudMatch {
   stats: [HudMatchStats, HudMatchStats] | null;
   /** Changes of ours asked for in the bench and waiting for the next stoppage. */
   pendingChanges: number;
+  /** 0–100: our streak; full, the special shot is ready. */
+  streak: number;
 }
 
 /** A player on the changes board: the number on his cap and his nickname. */
@@ -188,6 +190,23 @@ export interface HudTutorial {
   cue: Control[];
 }
 
+/** The special shot about to leave: a strip across the screen with its name and who takes it. */
+export interface HudSpecial {
+  id: number;
+  name: string;
+  number: number;
+  nickname: string;
+  position: Position;
+  photo?: string;
+}
+
+/** What is left of a match once it is over: its star, what will be told of it and the records it broke. */
+export interface HudEpilogue {
+  mvp: { number: number; nickname: string; position: Position; photo?: string; keeper: boolean; ours: boolean; code: string; line: string } | null;
+  moments: { title: string; text: string }[];
+  records: { title: string; text: string }[];
+}
+
 export interface HudState {
   mode: 'shootout' | 'lab' | 'attack' | 'match' | null;
   teams: [HudTeam, HudTeam] | null;
@@ -214,7 +233,7 @@ export interface HudState {
   attack: HudAttack | null;
   match: HudMatch | null;
   /** A match of the Copa (or its penalties, with the score it ended level at): no starting it again. */
-  cup: { round: string; score?: [number, number] } | null;
+  cup: { round: string; score?: [number, number]; final?: boolean } | null;
   /** A goal replay is playing. */
   replay: boolean;
   goal: HudGoal | null;
@@ -223,6 +242,12 @@ export interface HudState {
   /** Time-outs we have left and whether one can be called now (we have the ball). */
   timeouts: { left: number; now: boolean } | null;
   shout: HudShout | null;
+  special: HudSpecial | null;
+  epilogue: HudEpilogue | null;
+  /** The flash of a selfie: changes with each one. */
+  flash: number;
+  /** A celebration is on (any button goes on); with a headline if it is not after a goal. */
+  party: { title: string; text: string } | null;
   /** The changes board after a stoppage. */
   changes: HudChanges | null;
   /** In a lesson of «Aprende a jugar» (the scoreboards make way for the coach card). */
@@ -253,6 +278,10 @@ export const emptyHud = (): HudState => ({
   bench: null,
   timeouts: null,
   shout: null,
+  special: null,
+  epilogue: null,
+  flash: 0,
+  party: null,
   changes: null,
   tutorial: null,
 });

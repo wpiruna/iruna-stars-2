@@ -32,6 +32,8 @@ export interface ProvisionalPack {
   arbitros: Omit<RefereeData, 'origen' | 'foto'>[];
   club: { nombre: string; siglas: string; presidente: string; competicion: string };
   frases: Omit<PhraseData, 'origen'>[];
+  /** What we propose for each of ours until the sheet says something: how he celebrates (by number). */
+  personalidad?: { celebraciones: Record<string, PlayerData['celebracion']> };
 }
 
 export type ImageKind = 'retrato' | 'escudo' | 'logo';
@@ -198,7 +200,8 @@ function mergeTeam(
       }
     }
     if (sheet.tiroEspecial) player.tiroEspecial = sheet.tiroEspecial;
-    if (sheet.celebracion) player.celebracion = sheet.celebracion;
+    const celebracion = sheet.celebracion ?? pack.personalidad?.celebraciones[String(sheet.dorsal)];
+    if (celebracion) player.celebracion = celebracion;
     if (sheet.aspecto) player.aspecto = sheet.aspecto;
     if (empty > 0) {
       player.barrasVacias = empty;

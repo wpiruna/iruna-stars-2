@@ -27,7 +27,9 @@ import {
   watchInstallPrompt,
 } from './platform';
 import { AttackSession } from './attack';
-import { endedLevel, finishMatch, newCup, nextRival, recordOf, refreshCup, type CupState } from './cup';
+import { endedLevel, finishMatch, newCup, nextRival, pathOf, recordOf, refreshCup, type CupState } from './cup';
+import { epilogueOf } from './epilogue';
+import { afterCup, afterMatch, afterPenalties } from './records';
 import { resolveSquad } from './squad';
 import { createIntro, IntroAudio } from './intro';
 import { MatchSession } from './match';
@@ -41,6 +43,8 @@ type Request =
   | PlayRequest
   | { kind: 'attack'; rivalId: string; scenario: AttackScenario }
   | { kind: 'match'; rivalId: string; refereeId: string | null; cup?: { round: string } }
+  /** The cup is ours: everybody in the water, and Miriam too. */
+  | { kind: 'champions'; rivalId: string }
   | { kind: 'tutorial'; lesson: LessonId; skipIntro?: boolean };
 
 export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement, uiHost: HTMLElement): Promise<void> {
@@ -109,12 +113,16 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
 
   // Paused: the water and the crowd drop to a whisper.
   let wasPaused = false;
+  let wasHot = false;
   let cue = '';
   let now = false;
   hud.subscribe(() => {
     const paused = hud.get().paused;
     if (paused !== wasPaused) sfx.duckAmbience(paused);
     wasPaused = paused;
+    const hot = (hud.get().match?.streak ?? 0) >= 100;
+    if (hot !== wasHot) touch.hot(hot);
+    wasHot = hot;
     if (hud.get().now !== now) {
       now = hud.get().now;
       touch.now(now);
@@ -164,12 +172,20 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
       if (!rival) return;
       const scenario = request.scenario === 'entradas' || request.scenario === 'boya' ? request.scenario : 'completo';
       session = new AttackSession({ renderer, data, save, controller, sfx }, rival, scenario);
+    } else if (request.kind === 'champions') {
+      const rival = data.rivals.find((team) => team.id === request.rivalId) ?? data.rivals[0];
+      if (!rival) return;
+      session = new MatchSession({ renderer, data, save, controller, sfx, onFinished: () => actions.cupNext() }, rival, { finale: true });
     } else if (request.kind === 'match') {
       const rival = data.rivals.find((team) => team.id === request.rivalId) ?? data.rivals[0];
       if (!rival) return;
       const { cup } = request;
       const match: MatchSession = new MatchSession(
-        { renderer, data, save, controller, sfx, onFinished: () => (cup ? cupMatchOver(match, rival.id, cup.round) : go('matchResult')) },
+        { renderer, data, save, controller, sfx, onFinished: () => {
+          remember(match);
+          if (cup) cupMatchOver(match, rival.id, cup.round);
+          else go('matchResult');
+        } },
         rival,
         { refereeId: request.refereeId, ...(cup ? { cup } : {}) },
       );
@@ -184,6 +200,16 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     go('play');
   };
 
+  /** A match over: careers, records and moments, and what there is to tell about it in the result. */
+  const remember = (match: MatchSession): void => {
+    const summary = match.summary();
+    const { records, beaten } = afterMatch(save.get().records, summary);
+    save.update((draft) => {
+      draft.records = records;
+    });
+    hud.set({ epilogue: epilogueOf(summary, beaten) });
+  };
+
   // --- The Copa ---------------------------------------------------------------------------------
   const loadCup = (): { cup: CupState | null; broken: boolean } => {
     const saved = save.get().cup;
@@ -194,7 +220,13 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
   const saveCup = (cup: CupState): void =>
     save.update((draft) => {
       // Over: it goes into the history, once.
-      if (cup.status !== 'playing' && draft.cup?.status === 'playing') draft.history.push(recordOf(cup, new Date().toISOString()));
+      if (cup.status !== 'playing' && draft.cup?.status === 'playing') {
+        draft.history.push(recordOf(cup, new Date().toISOString()));
+        if (cup.status === 'won') {
+          const squad = resolveSquad(data.ourTeam, draft.squad, data.rules.convocatoria.suplentes, data.tuning.ataque.zona.mano);
+          draft.records = afterCup(draft.records, [...squad.field, ...squad.bench, squad.keeper]);
+        }
+      }
       draft.cup = cup;
     });
   /** Our match has ended: into the bracket, or straight to the penalties. */
@@ -215,6 +247,8 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     const penalties = hud.get().result?.score;
     if (!cup || !penalties) go('cup');
     else {
+      const rival = data.rivals.find((t) => t.id === nextRival(cup)?.id);
+      if (rival) save.update((draft) => void (draft.records = afterPenalties(draft.records, rival, penalties[0] > penalties[1])));
       saveCup(finishMatch(cup, { score, penalties: [penalties[0], penalties[1]], scorers: [], exclusions: 0, saves: 0 }, data.referees, data.tuning.copa));
       go('shootoutResult');
     }
@@ -304,9 +338,15 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
       } else startSession({ kind: 'match', rivalId: rival.id, refereeId: cup.referee, cup: { round } });
     },
     cupNext() {
+      const { cup } = save.get();
+      const status = cup?.status;
+      // Champions: first into the water, and Miriam with them.
+      if (status === 'won' && lastRequest?.kind !== 'champions') {
+        startSession({ kind: 'champions', rivalId: data.rivals.find((t) => t.name === (cup && pathOf(cup).at(-1)?.rival))?.id ?? '' });
+        return;
+      }
       endSession();
       hud.set(emptyHud());
-      const status = save.get().cup?.status;
       go(status === 'won' ? 'cupWon' : status === 'lost' ? 'cupOver' : 'cup');
     },
     poster() {
@@ -415,6 +455,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     amistoso: 'friendlySetup',
     aprender: 'tutorial',
     copa: 'cup',
+    vitrina: 'cabinet',
   } as const;
   const requested = debugParam('pantalla');
   const scenario = debugParam('escenario');
@@ -427,6 +468,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     });
   }
   else if (requested === 'partido') startSession({ kind: 'match', rivalId: debugParam('rival') ?? data.rivals[0]?.id ?? '', refereeId: debugParam('arbitro') ?? null });
+  else if (requested === 'campeones') startSession({ kind: 'champions', rivalId: '' });
   else if (requested === 'leccion') startSession({ kind: 'tutorial', lesson: (debugParam('leccion') ?? 'pase') as LessonId });
   else if (requested === 'penaltis') startSession({ kind: 'shootout', rivalId: debugParam('rival') ?? data.rivals[0]?.id ?? '' });
   else if (requested && requested in SCREEN_PARAM) go(SCREEN_PARAM[requested as keyof typeof SCREEN_PARAM]);
@@ -506,7 +548,7 @@ export async function startGame(gameHost: HTMLElement, controlsHost: HTMLElement
     stage.render();
 
     const playing = session !== null && ui.get().screen === 'play';
-    touch.setVisible(playing && touchSeen && !hud.get().paused && !hud.get().result && !hud.get().tutorial?.overlay);
+    touch.setVisible(playing && touchSeen && !hud.get().paused && (!hud.get().result || hud.get().party !== null) && !hud.get().tutorial?.overlay);
     touch.frame();
 
     frames++;

@@ -96,6 +96,11 @@ export class TouchControls implements TouchLike {
     this.root.classList.toggle('controls--now', on);
   }
 
+  /** On a streak TIRO burns: the special shot is ready. */
+  hot(on: boolean): void {
+    this.root.classList.toggle('controls--hot', on);
+  }
+
   /** Releases everything, e.g. when the game is paused with a finger still down. */
   release(): void {
     this.padPointer = null;

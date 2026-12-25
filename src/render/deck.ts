@@ -224,6 +224,14 @@ export class DeckMind {
     this.coaches[0].act({ gesture: 'grita', seconds: 2.6 });
   }
 
+  /** A celebration in front of our bench: they are all there, on their feet. */
+  join(x: number, seconds: number): void {
+    this.up[0] = seconds + 0.5;
+    this.coaches[0].x = x;
+    this.coaches[0].act({ gesture: 'celebra', seconds });
+    this.president.act({ gesture: 'celebra', seconds });
+  }
+
   private happy(team: TeamSide, much: boolean): void {
     const other = (1 - team) as TeamSide;
     if (much) {
@@ -289,7 +297,7 @@ type DeckEvent =
   | { type: 'setPiece'; kind: string; side: TeamSide }
   | { type: 'steal'; by: { team: TeamSide } };
 
-interface Dress {
+export interface Dress {
   looks: Looks;
   shirt?: number;
   hair?: { cut: 'bald' | 'cropped' | 'short'; color: number };
@@ -297,7 +305,7 @@ interface Dress {
 }
 
 /** The sprites of one person. */
-class PersonView {
+export class PersonView {
   readonly view = new Container();
   private readonly shade = new Sprite(effectTextures().shade);
   private readonly body = new Sprite();
@@ -356,6 +364,18 @@ class PersonView {
       this.card.scale.set(p.k / 44);
     }
     return true;
+  }
+
+  /** Off the deck: in the air or in the water (z metres over it), `size` times life-size. */
+  fly(camera: Camera, x: number, y: number, z: number, move: string, frame: number, dir: number, size: number, tilt = 0): void {
+    const picture = deckPicture(move, frame, dir);
+    this.view.visible = picture !== null;
+    if (!picture) return;
+    const p = camera.project(x, y, z);
+    this.draw(picture, false, (p.k * size) / DECK_SCALE);
+    this.view.position.set(p.x, p.y);
+    this.view.rotation = tilt;
+    this.shade.visible = this.card.visible = false;
   }
 
   private draw(p: DeckPicture, mirror: boolean, k: number): void {
@@ -443,6 +463,10 @@ export class DeckView {
   /** Sent off for good: from the corner of the pool to the end of his bench. */
   private readonly leaving: Leaving[] = [];
   private readonly gone: [number, number] = [0, 0];
+  /** Miriam is not on the deck: they have thrown her in. */
+  coachAway = false;
+  /** Our substitutes are in the water with the others. */
+  benchAway = false;
   private readonly from: Projected = { x: 0, y: 0, k: 1 };
   private readonly to: Projected = { x: 0, y: 0, k: 1 };
   private time = 0;
@@ -485,6 +509,15 @@ export class DeckView {
     this.mind.onEvent(event);
   }
 
+  join(x: number, seconds: number): void {
+    this.mind.join(x, seconds);
+  }
+
+  /** How our coach is dressed, for when she leaves the deck. */
+  coachDress(): Dress {
+    return { looks: looksFrom(this.cast.coach), shirt: 0x1f56cf, hair: { cut: 'short', color: hairColor(this.cast.coach.hairColor) } };
+  }
+
   /** He is out for the rest of the match: he gets out of the pool and walks to his bench. */
   sendOff(player: Player, team: TeamSide, x: number): void {
     const view = new PersonView(this.renderer);
@@ -511,6 +544,10 @@ export class DeckView {
     this.referee?.place(camera, r.x, REFEREE_Y, `arbitro-${r.gesture}`, r.frame, turnOf(r), r.gesture === 'senala' ? r.way : 1, r.card);
     this.coaches.forEach((view, i) => {
       const c = mind.coaches[i as TeamSide];
+      if (view && i === 0 && this.coachAway) {
+        view.view.visible = false;
+        return;
+      }
       view?.place(camera, c.x, COACH_Y, `${i === 0 ? 'entrenadora' : 'tecnico'}-${c.gesture}`, c.frame, turnOf(c));
     });
     const p = mind.president;
@@ -540,7 +577,7 @@ export class DeckView {
     const clapping = mind.clapping[team] > 0;
     for (let i = 0; i < SEATS; i++) {
       const view = seats[team][i] as PersonView;
-      const player = players[i]?.player ?? null;
+      const player = team === 0 && this.benchAway ? null : (players[i]?.player ?? null);
       if (!player) {
         view.view.visible = false;
         seated[team][i] = null;

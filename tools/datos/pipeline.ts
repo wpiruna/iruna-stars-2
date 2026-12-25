@@ -54,6 +54,7 @@ export function loadProvisionalPack(root: string): ProvisionalPack {
     arbitros: readJson(path.join(dir, 'arbitros.json')),
     club: readJson(path.join(dir, 'club.json')),
     frases: readJson(path.join(dir, 'frases.json')),
+    personalidad: readJson(path.join(dir, 'personalidad.json')),
   };
 }
 

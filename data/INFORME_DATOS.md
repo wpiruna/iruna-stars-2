@@ -11,7 +11,7 @@ Este archivo lo escribe `npm run datos`. No lo edites: se sobrescribe en cada co
 | Jugadores de nuestro equipo | 19 | 0 |
 | Equipos rivales | 0 | 10 |
 | Árbitros | 0 | 4 |
-| Frases | 0 | 22 |
+| Frases | 0 | 40 |
 
 ## Lo que queda por rellenar
 

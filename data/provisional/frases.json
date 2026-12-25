@@ -60,6 +60,66 @@
     "frase": "¡Vuelve, vuelve, vuelve!"
   },
   {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Boya, boya, boya!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Que se mojen ellos!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Yo esa la meto con los ojos cerrados!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¿Queda agua para mí?"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Brazos arriba!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Sácame, Miriam, sácame!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Tiempo, tiempo!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Esa era gol en mi piscina!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¿Alguien ha traído toalla?"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Aúpa Iruña!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Cierra, cierra, cierra!"
+  },
+  {
+    "tipo": "banquillo",
+    "para": "",
+    "frase": "¡Que no es ballet, que es waterpolo!"
+  },
+  {
     "tipo": "gol",
     "para": "",
     "frase": "¡GOLAZO!"
@@ -95,6 +155,21 @@
     "frase": "Partidazo. Mañana agujetas, hoy gloria."
   },
   {
+    "tipo": "victoria",
+    "para": "",
+    "frase": "Hoy el tercer tiempo sabe mejor."
+  },
+  {
+    "tipo": "victoria",
+    "para": "",
+    "frase": "Hemos ganado. Que alguien avise al grupo de WhatsApp."
+  },
+  {
+    "tipo": "victoria",
+    "para": "",
+    "frase": "Victoria y ni un gorro perdido."
+  },
+  {
     "tipo": "derrota",
     "para": "",
     "frase": "El agua estaba muy fría. Y muy mojada."
@@ -108,5 +183,20 @@
     "tipo": "derrota",
     "para": "",
     "frase": "Ha sido el árbitro. Siempre es el árbitro."
+  },
+  {
+    "tipo": "derrota",
+    "para": "",
+    "frase": "Hemos venido a disfrutar. Pues eso."
+  },
+  {
+    "tipo": "derrota",
+    "para": "",
+    "frase": "El balón pesaba más que el jueves."
+  },
+  {
+    "tipo": "derrota",
+    "para": "",
+    "frase": "Pintaba mejor desde el vestuario."
   }
 ]

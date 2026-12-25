@@ -152,3 +152,10 @@ export function frameMatch(camera: Camera, m: Match, snap: boolean, headroom = 0
   const c = m.setup.match.camara;
   frameBreak(camera, field, ball, att ? att.attacks.facing : 1, c.adelanto, c.transicion, snap);
 }
+
+/** A celebration: close, with room over it for the headline. */
+export function frameParty(camera: Camera, focus: { x: number; y: number; metres: number }, snap: boolean): void {
+  const ppm = Math.min(camera.width / focus.metres, camera.height / (focus.metres * 0.5625));
+  // The scene in the lower half: over it, the bubble, the bench and the stand.
+  camera.frame({ x: focus.x, y: focus.y - 0.28 * focus.metres, ppm }, snap);
+}

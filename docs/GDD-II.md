@@ -20,8 +20,8 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 | E2 | Ambiente y cuerpos vivos: rasgos de cada uno, gestos que faltan, árbitro andando por el borde, banquillo, cámaras de penalti y repetición, portada nueva | Aprobada |
 | E3 | Atacar: amagos, tiros de primeras, tiros según el puesto, duelo del boya. Miriam, entrenadora | Aprobada |
 | E4 | Defender a tiempo, ayudas, el defensor del boya, tácticas propias y rivales con carácter | Aprobada |
-| E5 | Copa de Euskal Herria: sorteo, cuadro, informe del rival, penaltis si hay empate, campeones o GAME OVER | En curso |
-| E6 | Personalidad y pulido | |
+| E5 | Copa de Euskal Herria: sorteo, cuadro, informe del rival, penaltis si hay empate, campeones o GAME OVER | Publicada, con equipos inventados |
+| E6 | Personalidad y pulido: celebraciones, racha y tiro especial, mejor del partido, momentos, récords, vitrina y álbum | En curso |
 
 ## 3. Vista (sustituye a GDD §16 en lo que toca a la cámara y los jugadores)
 
@@ -91,3 +91,21 @@ cómic) y en **jugabilidad**. Sigue siendo 2D, ligera y con los mismos controles
 - Lo jugado, jugado está: en un partido de Copa no hay «empezar de nuevo» en la pausa. Dejarlo a medias lo empieza de cero.
 - La Copa se guarda sola (también el empate pendiente de penaltis). Si un equipo que sigue vivo desaparece de la hoja, se avisa y se empieza
   otra; si solo cambian su nombre, escudo o nivel, se ponen al día.
+
+## 6. Personalidad (E6; sigue GDD §17)
+
+- **Celebraciones**: tras un gol nuestro, el goleador celebra a su manera delante de nuestro banquillo (3–4 s, se salta con cualquier botón)
+  y luego va la repetición. El partido espera: nada de lo que se ve cambia la simulación. Son 17: puño al cielo, saca músculo, va por el
+  banquillo, piña, aizkolari, trainera, tiburón (ronda al portero rival), natación sincronizada, selfi, llamada a casa, a dormir, txalaparta,
+  avión, corazones, chitón, bailoteo y besos a la grada. Cada una tiene sus frases; si la hoja trae *Frase* para él, sale la mitad de las veces.
+- La de cada uno la dice la columna *Celebración* de la hoja; mientras esté vacía, vale la propuesta de `data/provisional/personalidad.json`.
+  «Absurda» es una distinta cada vez.
+- Tres son de todos: el **gol de la victoria** (nos pone por delante en los últimos 40 s), el **manteo** al mejor del partido al ganar, y
+  **Miriam al agua** al ganar la Copa, también si se gana en los penaltis.
+- **Racha**: de cero a llena con goles, robos, paradas, tapones, exclusiones del rival y amagos que cuelan; baja al encajar y, muy despacio,
+  sola. Llena se queda esperando. Entonces, mantener TIRO hasta el final de la barra lanza el **tiro especial**: rótulo con su foto y su
+  nombre, más velocidad y precisión, difícil de taponar. No es gol seguro (algo más de la mitad desde 6 m). Se gasta al usarlo. Solo lo tiene
+  quien juega; la IA no. El nombre es el de la hoja o su mote en «-azo» (El Taintazo).
+- **Mejor del partido**, **momentos legendarios** (quince) y **récords** en el resultado, y guardados en **Vitrina y álbum** con las carreras
+  de los nuestros, las rivalidades y los cromos (insignias: debut, primer gol o diez paradas, mejor de un partido y campeón).
+- Humor sobre compañeros de verdad, siempre amable: nada de físico ni de cosas que no han hecho.

@@ -19,6 +19,16 @@ function pwaStub(): Plugin {
   };
 }
 
+/** The notes that explain each setting in data/*.json («_nota») are for whoever edits them: not in the build. */
+function dropNotes(): Plugin {
+  return {
+    name: 'wis-drop-notes',
+    enforce: 'pre',
+    transform: (code, id) =>
+      /[\\/]data[\\/][^?]+\.json$/.test(id) ? { code: JSON.stringify(JSON.parse(code, (key, value: unknown) => (key.startsWith('_') ? undefined : value))), map: null } : null,
+  };
+}
+
 /**
  * One config, two outputs (GDD §2):
  *  - default mode → installable web version for GitHub Pages, in dist/
@@ -38,6 +48,7 @@ export default defineConfig(({ mode, command }) => {
     },
     plugins: [
       preact(),
+      dropNotes(),
       ...(single ? [pwaStub(), viteSingleFile({ removeViteModuleLoader: true })] : []),
       !single &&
         VitePWA({

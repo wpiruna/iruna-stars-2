@@ -152,7 +152,7 @@ const PERIOD = ['', '1º', '2º', '3º', '4º', '5º', '6º'];
  * scorer's card, his photo if he is ours, and the new score. It stays up through the replay.
  */
 function GoalHeadline() {
-  const { goal, match } = useStore(hud);
+  const { goal, match, party } = useStore(hud);
   if (!goal || !match) return null;
   const s = goal.scorer;
   const team = goal.ours ? match.ours : match.rival;
@@ -162,7 +162,7 @@ function GoalHeadline() {
   const tint = s ? ` goal-head__card--${s.position}` : '';
   const meta = s ? [POSITION_LABEL[s.position], goal.tally > 1 ? `${goal.tally}.º gol` : ''].filter(Boolean).join(' · ') : team.name;
   return (
-    <div class={`goal-head goal-head--${goal.ours ? 'ours' : 'theirs'}${goal.leaving ? ' goal-head--leaving' : ''}`} key={goal.id}>
+    <div class={`goal-head goal-head--${goal.ours ? 'ours' : 'theirs'}${goal.leaving ? ' goal-head--leaving' : ''}${party ? ' goal-head--low' : ''}`} key={goal.id}>
       {card ? (
         <div class={`goal-head__card${tint}`}>
           <div class={`portrait${photo ? ' portrait--photo' : ''}`}>
@@ -195,6 +195,62 @@ function GoalHeadline() {
         <b class={goal.ours ? '' : 'goal-head__new'}>{goal.score[1]}</b>
         <Shield id={match.rival.id} code={match.rival.code} image={match.rival.shield} size={2.2} />
       </div>
+    </div>
+  );
+}
+
+/** The special shot: a strip across the screen with his face, and its name shouted over it (E6). */
+function SpecialStrip() {
+  const { special } = useStore(hud);
+  if (!special) return null;
+  const photo = imageUrl(special.photo);
+  return (
+    <div class="special" key={special.id}>
+      <div class="special__band">
+        <div class={`special__face${photo ? ' special__face--photo' : ''}`}>
+          <img src={photo ?? playerPlaceholder(special.number, special.position === 'goalkeeper')} alt="" />
+        </div>
+        <div class="special__text">
+          <span>
+            <b>{special.number}</b> {special.nickname}
+          </span>
+          <strong>¡{special.name}!</strong>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Over a celebration: the flash of a selfie, the headline when the match is over, and how to go on. */
+function PartyOverlay() {
+  const { party, flash, device, goal } = useStore(hud);
+  if (!party) return null;
+  return (
+    <>
+      {flash > 0 && <div class="flash" key={flash} />}
+      {party.title !== '' && !goal && (
+        <div class="party-head">
+          <strong>{party.title}</strong>
+          <span>{party.text}</span>
+        </div>
+      )}
+      <div class="party-skip">{device === 'touch' ? 'Toca para seguir' : 'Pulsa un botón para seguir'}</div>
+    </>
+  );
+}
+
+/** How our streak goes: full, it burns, and holding TIRO to the end is the special shot. */
+function Streak({ value }: { value: number }) {
+  const full = value >= 100;
+  return (
+    <div class={`streak${full ? ' streak--full' : ''}`}>
+      <svg viewBox="0 0 24 28" aria-hidden="true">
+        <path d="M12 1c1 6 8 8 8 16a8 8 0 0 1-16 0c0-4 2-6 4-9 0 3 1 4 2 5 2-3 3-7 2-12Z" />
+      </svg>
+      <span class="streak__bar">
+        <i style={{ width: `${value}%` }} />
+      </span>
+      {full && <b>¡EN RACHA!</b>}
     </div>
   );
 }
@@ -236,8 +292,8 @@ function ChangesBoard() {
 
 /** Television scoreboard and what the pad does right now (GDD §4 and §16). */
 function MatchHud() {
-  const { match, device, replay, goal, changes, tutorial, now } = useStore(hud);
-  if (!match || tutorial) return null;
+  const { match, device, replay, goal, changes, tutorial, now, party, mode } = useStore(hud);
+  if (!match || tutorial || party) return null;
   if (replay) {
     return (
       <div class="replay-tag">
@@ -271,6 +327,7 @@ function MatchHud() {
         </div>
         <div class={`scoreboard__shot${shotUrgent ? ' scoreboard__shot--urgent' : ''}`}>{match.shotClock}</div>
       </div>
+      {mode === 'match' && <Streak value={match.streak} />}
       {match.manUp && (
         <div class={`man-up man-up--${match.manUp.ours ? 'ours' : 'theirs'}`}>
           {match.manUp.ours ? 'SUPERIORIDAD' : 'INFERIORIDAD'} <b>{match.manUp.count}</b> · {match.manUp.seconds}
@@ -490,6 +547,8 @@ export function Play() {
       <AttackHud />
       <MatchHud />
       <GoalHeadline />
+      <PartyOverlay />
+      <SpecialStrip />
       <ChangesBoard />
       <Banner />
       <TurnCard />
@@ -565,6 +624,46 @@ const STAT_ROWS: [Exclude<keyof HudMatchStats, 'possession' | 'goals'>, string][
 
 const cards = (s: HudMatchStats): string => [s.yellows > 0 ? `${s.yellows} 🟨` : '', s.reds > 0 ? `${s.reds} 🟥` : ''].filter(Boolean).join(' ') || '—';
 
+/** The star of the match, and what will be told of it. */
+function Epilogue() {
+  const { epilogue } = useStore(hud);
+  if (!epilogue) return null;
+  const { mvp, moments, records } = epilogue;
+  const photo = imageUrl(mvp?.photo);
+  return (
+    <div class="epilogue">
+      {mvp && (
+        <div class="mvp">
+          <div class={`goal-head__card goal-head__card--${mvp.position} mvp__card`}>
+            <div class={`portrait${photo ? ' portrait--photo' : ''}`}>
+              <img src={photo ?? playerPlaceholder(mvp.number, mvp.keeper)} alt="" draggable={false} />
+            </div>
+            <span class="goal-head__number">{mvp.number}</span>
+          </div>
+          <div class="mvp__text">
+            <span>★ El mejor del partido</span>
+            <strong>
+              {mvp.nickname}
+              {!mvp.ours && <small> {mvp.code}</small>}
+            </strong>
+            <em>{mvp.line}</em>
+          </div>
+        </div>
+      )}
+      {moments.map((m) => (
+        <p class="tale">
+          <b>{m.title}</b> {m.text}
+        </p>
+      ))}
+      {records.map((r) => (
+        <p class="tale tale--record">
+          <b>¡RÉCORD!</b> {r.title}: {r.text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 /** Final whistle: score, statistics and a line from the bench. */
 export function MatchResult() {
   const { actions } = useApp();
@@ -592,6 +691,7 @@ export function MatchResult() {
             <span>{match.rival.name}</span>
           </div>
         </div>
+        <Epilogue />
         {result.phrase !== '' && <p class="result__phrase">«{result.phrase}»</p>}
         <div class="result__actions">
           {cup ? (

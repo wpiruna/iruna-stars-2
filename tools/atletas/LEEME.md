@@ -3,7 +3,7 @@
 Aquí se dibujan los jugadores y la gente del borde. Solo se usa al desarrollar: el resultado (`src/render/atlas/`) está versionado y la
 publicación automática no pasa por aquí.
 
-    node --run atletas                                                   # todo: 842 dibujos, dos o tres minutos
+    node --run atletas                                                   # todo: 942 dibujos, dos o tres minutos
     node --experimental-websocket tools/atletas/hornear.mjs ver a.png float/0/1,shoot/2/6    # unos pocos, para mirarlos
 
 Los nombres son `gesto/dibujo/dirección` (0 = de cara a la grada, 2 = hacia la derecha, 4 = de espaldas, 6 = hacia la izquierda).
@@ -13,6 +13,7 @@ Los nombres son `gesto/dibujo/dirección` (0 = de cara a la grada, 2 = hacia la 
 - `personas.js` — la gente del borde (árbitro, técnicos, Miriam y suplentes), con la misma notación: de pie o sentados, vestidos.
 - `rig.js` — carga el cuerpo (el de hombre, o el de mujer con su coleta), le pone el gorro y coloca brazos y piernas (dos huesos con un polo para codo y rodilla).
 - `hornear.js` / `hornear.html` — dibuja cada gesto en Chrome sin pantalla: parte sumergida, cuerpo, barba y gorro por separado.
+- `fiesta.js` — los gestos de las celebraciones (con hacha, remo, móvil o palos de txalaparta) y Miriam por los aires.
 - `hornear.mjs` — lo lanza y guarda las láminas y el retrato de Miriam (`miriam.webp`, para los bocadillos).
 
 ## Lo que hace falta en el ordenador (no está en el repositorio: pesa mucho)

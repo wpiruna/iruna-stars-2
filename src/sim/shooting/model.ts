@@ -204,6 +204,8 @@ export interface ShotPlan {
   bounceAt?: number;
   style?: ShotStyle;
   first?: boolean;
+  /** The special shot of somebody on a streak (E6). */
+  special?: boolean;
 }
 
 /**

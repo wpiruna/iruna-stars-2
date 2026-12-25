@@ -10,13 +10,18 @@ export type Move =
   | 'float' | 'crawl' | 'dribble' | 'guard' | 'struggle' | 'cheer' | 'fist' | 'protest' | 'block'
   | 'hold' | 'charge' | 'shoot' | 'pass' | 'receive' | 'keeper' | 'dive' | 'low' | 'save'
   /** The centre with his back to the goal: sweep and backhand shots, holding on with the ball, pushing to a side. */
-  | 'sweep' | 'backhand' | 'shield' | 'shove';
+  | 'sweep' | 'backhand' | 'shield' | 'shove'
+  | Antic;
 
-/** Drawings per move. Same numbers as GESTOS in tools/atletas/gestos.js (a test compares them). */
+/** What they do to celebrate (tools/atletas/fiesta.js): most are drawn only facing the stand (src/render/party.ts). */
+export type Antic = 'biceps' | 'sleep' | 'phone' | 'plane' | 'chop' | 'fin' | 'legs' | 'row' | 'heart' | 'hush' | 'selfie' | 'beat' | 'point' | 'dance' | 'kiss' | 'tossed';
+
+/** Drawings per move. Same numbers as GESTOS and FIESTA in tools/atletas (a test compares them). */
 export const FRAMES: Record<Move, number> = {
   float: 6, crawl: 10, dribble: 8, guard: 6, struggle: 6, cheer: 6, fist: 6, protest: 4, block: 4,
   hold: 4, charge: 5, shoot: 7, pass: 5, receive: 4, keeper: 6, dive: 6, low: 6, save: 5,
   sweep: 5, backhand: 5, shield: 3, shove: 3,
+  biceps: 6, sleep: 4, phone: 4, plane: 6, chop: 8, fin: 4, legs: 8, row: 8, heart: 4, hush: 4, selfie: 4, beat: 6, point: 4, dance: 8, kiss: 6, tossed: 4,
 };
 /** Loops: drawings per second (swimming goes by the distance covered instead). */
 const RATE = { float: 6, guard: 6, struggle: 7, cheer: 9, fist: 8, protest: 5, hold: 5, keeper: 6, shield: 5 } as const;
